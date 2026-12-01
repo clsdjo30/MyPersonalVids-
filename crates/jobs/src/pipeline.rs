@@ -174,6 +174,9 @@ async fn advance(ctx: &Ctx, job: &JobRow) -> Result<()> {
     let is_test = job.constraints.get("is_test").and_then(Value::as_bool).unwrap_or(false);
     let mut st: PipelineState = job.output.clone().and_then(|o| serde_json::from_value(o).ok()).unwrap_or_default();
     if st.step.is_empty() {
+        if input.avatar_image_asset_id.is_none() && input.actor_id.is_none() {
+            return Err(ServiceError::Invalid("choisissez un acteur récurrent ou une photo d'avatar avant de lancer la production".into()));
+        }
         st.step = if input.script_id.is_some() { "tts".into() } else { "script".into() };
         if let Some(sid) = input.script_id {
             let s = content::get_script(&ctx.db, job.owner_id, sid).await?;

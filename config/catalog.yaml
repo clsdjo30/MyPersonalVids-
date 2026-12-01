@@ -1,0 +1,108 @@
+# Catalogue initial des fournisseurs et modèles (ADR-013).
+#
+# Importé en base par `studio seed` (idempotent). Les tarifs modifiés dans l'interface
+# (pricing_overridden) et l'état d'activation choisi par l'utilisateur ne sont jamais écrasés.
+#
+# Tarifs : montants en micro-unités de la devise du fournisseur (1 USD = 1 000 000).
+# Les tarifs des API commerciales sont INDICATIFS : à vérifier sur la page de prix du
+# fournisseur avant toute activation (modifiables sans redéploiement, FI-12).
+# Les fournisseurs commerciaux et RunPod sont désactivés par défaut : aucun appel payant
+# tant que l'utilisateur ne fournit pas de clé ET n'active pas le fournisseur.
+
+fx_rates:
+  - { currency: EUR, to_reference: 1.0 }
+  - { currency: USD, to_reference: 0.92 }
+
+providers:
+  # ------------------------------------------------------------------ simulé (dev/test)
+  - id: mock
+    name: Simulateur (médias réels générés localement)
+    kind: mock
+    enabled: true
+    currency: EUR
+    models:
+      - { slug: mock-llm, name: "Texte simulé", remote_id: mock, capabilities: [text_generation, translation, quality_judge], license: internal, commercial_use: "yes", trusted: true, pricing: { unit: request, price_micros: 1000, currency: EUR } }
+      - { slug: mock-image, name: "Image simulée", remote_id: mock, capabilities: [image_generation, image_edit, upscale, background_removal], license: internal, commercial_use: "yes", trusted: true, pricing: { unit: image, price_micros: 20000, currency: EUR } }
+      - { slug: mock-voice, name: "Voix simulée", remote_id: mock, capabilities: [text_to_speech, voice_clone, transcription, music, sound_effects], license: internal, commercial_use: "yes", trusted: true, pricing: { unit: kilo_character, price_micros: 50000, currency: EUR, min_charge_micros: 1000 } }
+      - { slug: mock-avatar, name: "Avatar parlant simulé", remote_id: mock, capabilities: [talking_avatar, lip_sync], license: internal, commercial_use: "yes", trusted: true, pricing: { unit: output_second, price_micros: 30000, currency: EUR } }
+      - { slug: mock-video, name: "Vidéo simulée", remote_id: mock, capabilities: [image_to_video, text_to_video], license: internal, commercial_use: "yes", trusted: true, pricing: { unit: output_second, price_micros: 50000, currency: EUR } }
+
+  # ------------------------------------------------------------------ local (Mac mini, gratuit)
+  - id: local
+    name: Local (espeak-ng, FFmpeg)
+    kind: local
+    enabled: true
+    currency: EUR
+    models:
+      - { slug: local-espeak, name: "espeak-ng (voix de secours)", version: "1.51", remote_id: espeak-ng, capabilities: [text_to_speech], languages: [fr, en, es, de, it], license: GPL-3.0, commercial_use: "yes", pricing: { unit: free }, notes: "Qualité robotique : brouillons et tests uniquement." }
+      - { slug: local-lanczos, name: "Agrandissement Lanczos", remote_id: lanczos, capabilities: [upscale], license: LGPL-2.1, commercial_use: "yes", pricing: { unit: free } }
+  - id: ollama
+    name: Ollama (LLM local, optionnel)
+    kind: local
+    enabled: false
+    currency: EUR
+    config: { base_url_env: OLLAMA_BASE_URL }
+    models:
+      - { slug: ollama-llama3.2-3b, name: "Llama 3.2 3B", remote_id: "llama3.2:3b", capabilities: [text_generation, translation], license: "Llama 3.2 Community", commercial_use: restricted, pricing: { unit: free } }
+      - { slug: ollama-qwen2.5-7b, name: "Qwen 2.5 7B", remote_id: "qwen2.5:7b", capabilities: [text_generation, translation], license: Apache-2.0, commercial_use: "yes", pricing: { unit: free } }
+
+  # ------------------------------------------------------------------ RunPod Serverless (workers ouverts)
+  # remote_id = identifiant de l'endpoint créé par l'utilisateur (vide = non configuré).
+  - id: runpod
+    name: RunPod Serverless
+    kind: runpod
+    enabled: false
+    secret_env: RUNPOD_API_KEY
+    currency: USD
+    models:
+      - { slug: runpod-flux-schnell, name: "FLUX.1 [schnell] (RunPod)", remote_id: "", capabilities: [image_generation], license: Apache-2.0, commercial_use: "yes", gpu: { type: "NVIDIA GeForce RTX 4090", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 310, currency: USD, gpu_seconds_per_output_second: 8, cold_start_seconds: 40 } }
+      - { slug: runpod-xtts, name: "Voix clonée (RunPod, F5-TTS)", remote_id: "", capabilities: [text_to_speech, voice_clone], license: CC-BY-NC-4.0, commercial_use: "no", gpu: { type: "NVIDIA L4", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 190, currency: USD, gpu_seconds_per_output_second: 0.5, cold_start_seconds: 30 } }
+      - { slug: runpod-wan-i2v, name: "Wan 2.2 image→vidéo (RunPod)", remote_id: "", capabilities: [image_to_video, text_to_video], license: Apache-2.0, commercial_use: "yes", gpu: { type: "NVIDIA L40S", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 530, currency: USD, gpu_seconds_per_output_second: 60, cold_start_seconds: 90 } }
+      - { slug: runpod-latentsync, name: "LatentSync lip-sync (RunPod)", remote_id: "", capabilities: [lip_sync], license: Apache-2.0, commercial_use: "yes", gpu: { type: "NVIDIA L40S", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 530, currency: USD, gpu_seconds_per_output_second: 20, cold_start_seconds: 60 } }
+      - { slug: runpod-whisper, name: "faster-whisper large-v3 (RunPod)", remote_id: "", capabilities: [transcription], license: MIT, commercial_use: "yes", gpu: { type: "NVIDIA L4", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 190, currency: USD, gpu_seconds_per_output_second: 0.1, cold_start_seconds: 30 } }
+      - { slug: runpod-rembg, name: "BiRefNet détourage (RunPod)", remote_id: "", capabilities: [background_removal, upscale], license: MIT, commercial_use: "yes", gpu: { type: "NVIDIA L4", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 190, currency: USD, gpu_seconds_per_output_second: 2, cold_start_seconds: 20 } }
+
+  # ------------------------------------------------------------------ API commerciales (désactivées)
+  - id: openai
+    name: OpenAI
+    kind: commercial
+    secret_env: OPENAI_API_KEY
+    models:
+      - { slug: openai-gpt-5-mini, name: "GPT-5 mini", remote_id: gpt-5-mini, capabilities: [text_generation, translation, quality_judge], license: proprietary, commercial_use: "yes", pricing: { unit: mega_token, price_micros: 2000000 } }
+      - { slug: openai-tts, name: "gpt-4o-mini-tts", remote_id: gpt-4o-mini-tts, capabilities: [text_to_speech], license: proprietary, commercial_use: "yes", pricing: { unit: kilo_character, price_micros: 15000 }, notes: "Déprécié au 2027-01-06." }
+      - { slug: openai-whisper, name: "whisper-1", remote_id: whisper-1, capabilities: [transcription], license: proprietary, commercial_use: "yes", pricing: { unit: output_second, price_micros: 100 }, notes: "Arrêt annoncé au 2027-02-26." }
+      - { slug: openai-gpt-image-2, name: "gpt-image-2", remote_id: gpt-image-2, capabilities: [image_generation, image_edit], license: proprietary, commercial_use: "yes", pricing: { unit: image, price_micros: 40000 } }
+  - id: elevenlabs
+    name: ElevenLabs
+    kind: commercial
+    secret_env: ELEVENLABS_API_KEY
+    models:
+      - { slug: elevenlabs-multilingual-v2, name: "Multilingual v2", remote_id: eleven_multilingual_v2, capabilities: [text_to_speech], languages: [fr, en, es, de, it, pt], license: proprietary, commercial_use: "yes", pricing: { unit: kilo_character, price_micros: 300000 } }
+      - { slug: elevenlabs-v3, name: "Eleven v3", remote_id: eleven_v3, capabilities: [text_to_speech], license: proprietary, commercial_use: "yes", pricing: { unit: kilo_character, price_micros: 300000 } }
+      - { slug: elevenlabs-flash, name: "Flash v2.5", remote_id: eleven_flash_v2_5, capabilities: [text_to_speech], license: proprietary, commercial_use: "yes", pricing: { unit: kilo_character, price_micros: 150000 } }
+      - { slug: elevenlabs-ivc, name: "Clonage instantané", remote_id: ivc, capabilities: [voice_clone], license: proprietary, commercial_use: "yes", pricing: { unit: request, price_micros: 0 } }
+      - { slug: elevenlabs-sfx, name: "Bruitages", remote_id: eleven_text_to_sound_v2, capabilities: [sound_effects], license: proprietary, commercial_use: "yes", pricing: { unit: request, price_micros: 100000 } }
+      - { slug: elevenlabs-music, name: "Musique v2.5", remote_id: music_v2_5, capabilities: [music], license: proprietary, commercial_use: "yes", pricing: { unit: output_second, price_micros: 10000 } }
+  - id: fal
+    name: fal.ai
+    kind: commercial
+    secret_env: FAL_KEY
+    models:
+      - { slug: fal-flux-2, name: "FLUX.2", remote_id: fal-ai/flux-2, capabilities: [image_generation], license: proprietary-api, commercial_use: "yes", pricing: { unit: image, price_micros: 30000 } }
+      - { slug: fal-kling-v4-i2v, name: "Kling v4 image→vidéo", remote_id: fal-ai/kling-video/v4/image-to-video, capabilities: [image_to_video], license: proprietary-api, commercial_use: "yes", pricing: { unit: output_second, price_micros: 100000 } }
+      - { slug: fal-veo31-i2v, name: "Veo 3.1 image→vidéo", remote_id: fal-ai/veo3.1/image-to-video, capabilities: [image_to_video], license: proprietary-api, commercial_use: "yes", pricing: { unit: output_second, price_micros: 400000 } }
+      - { slug: fal-seedance-2-i2v, name: "Seedance 2.0 image→vidéo", remote_id: bytedance/seedance-2.0/image-to-video, capabilities: [image_to_video], license: proprietary-api, commercial_use: "yes", pricing: { unit: output_second, price_micros: 120000 } }
+      - { slug: fal-infinitalk, name: "InfiniteTalk avatar parlant", remote_id: fal-ai/infinitalk, capabilities: [talking_avatar], license: proprietary-api, commercial_use: "yes", pricing: { unit: output_second, price_micros: 200000 } }
+      - { slug: fal-sync-lipsync-v2, name: "sync. lipsync v2", remote_id: fal-ai/sync-lipsync/v2, capabilities: [lip_sync], license: proprietary-api, commercial_use: "yes", pricing: { unit: output_second, price_micros: 50000 } }
+  - id: replicate
+    name: Replicate
+    kind: commercial
+    secret_env: REPLICATE_API_TOKEN
+    models:
+      - { slug: replicate-flux-schnell, name: "FLUX.1 [schnell]", remote_id: black-forest-labs/flux-schnell, capabilities: [image_generation], license: Apache-2.0, commercial_use: "yes", pricing: { unit: image, price_micros: 3000 } }
+  - id: heygen
+    name: HeyGen
+    kind: commercial
+    secret_env: HEYGEN_API_KEY
+    models:
+      - { slug: heygen-photo-avatar, name: "Photo Avatar (v3)", remote_id: v3, capabilities: [talking_avatar], license: proprietary, commercial_use: "yes", pricing: { unit: output_second, price_micros: 16667 } }

@@ -287,3 +287,8 @@ pub async fn import(db: &sqlx::PgPool, file: &CatalogFile) -> Result<(usize, usi
     tx.commit().await?;
     Ok((file.providers.len(), nm))
 }
+
+/// Lit un catalogue YAML (`config/catalog.yaml`).
+pub fn parse_yaml(s: &str) -> Result<CatalogFile> {
+    serde_yaml::from_str(s).map_err(|e| ServiceError::Invalid(format!("catalogue YAML : {e}")))
+}

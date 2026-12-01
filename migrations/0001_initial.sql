@@ -353,7 +353,7 @@ CREATE TABLE cost_ledger (
     id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_id        uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     project_id      uuid REFERENCES projects(id) ON DELETE SET NULL,
-    job_id          uuid REFERENCES jobs(id) ON DELETE SET NULL,
+    job_id          uuid REFERENCES jobs(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED, -- réservé avant l'insertion du job (même transaction)
     attempt_id      uuid REFERENCES job_attempts(id) ON DELETE SET NULL,
     provider_id     text,
     model_id        uuid REFERENCES models(id) ON DELETE SET NULL,
