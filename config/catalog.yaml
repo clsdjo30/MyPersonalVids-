@@ -49,7 +49,7 @@ providers:
   # ------------------------------------------------------------------ RunPod Serverless (workers ouverts)
   # remote_id = identifiant de l'endpoint créé par l'utilisateur (vide = non configuré).
   # Image à déployer par modèle (workers/runpod, build-arg FAMILY) : flux-schnell → image,
-  # xtts → voice, wan-i2v → video, latentsync → lipsync, whisper → transcribe, rembg → matting.
+  # f5tts → voice, wan-i2v → video, latentsync → lipsync, whisper → transcribe, rembg → matting.
   - id: runpod
     name: RunPod Serverless
     kind: runpod
@@ -58,11 +58,11 @@ providers:
     currency: USD
     models:
       - { slug: runpod-flux-schnell, name: "FLUX.1 [schnell] (RunPod)", remote_id: "", capabilities: [image_generation], license: Apache-2.0, commercial_use: "yes", gpu: { type: "NVIDIA GeForce RTX 4090", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 310, currency: USD, gpu_seconds_per_output_second: 8, cold_start_seconds: 40 } }
-      - { slug: runpod-xtts, name: "Voix clonée (RunPod, F5-TTS)", remote_id: "", capabilities: [text_to_speech, voice_clone], license: CC-BY-NC-4.0, commercial_use: "no", gpu: { type: "NVIDIA L4", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 190, currency: USD, gpu_seconds_per_output_second: 0.5, cold_start_seconds: 30 } }
+      - { slug: runpod-f5tts, name: "Voix clonée (RunPod, F5-TTS)", remote_id: "", capabilities: [text_to_speech, voice_clone], license: CC-BY-NC-4.0, commercial_use: "no", gpu: { type: "NVIDIA L4", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 190, currency: USD, gpu_seconds_per_output_second: 0.5, cold_start_seconds: 30 } }
       - { slug: runpod-wan-i2v, name: "Wan 2.2 image→vidéo (RunPod)", remote_id: "", capabilities: [image_to_video, text_to_video], license: Apache-2.0, commercial_use: "yes", gpu: { type: "NVIDIA L40S", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 530, currency: USD, gpu_seconds_per_output_second: 60, cold_start_seconds: 90 } }
       - { slug: runpod-latentsync, name: "LatentSync lip-sync (RunPod)", remote_id: "", capabilities: [lip_sync, talking_avatar], license: Apache-2.0, commercial_use: "yes", gpu: { type: "NVIDIA L40S", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 530, currency: USD, gpu_seconds_per_output_second: 20, cold_start_seconds: 60 } }
       - { slug: runpod-whisper, name: "faster-whisper large-v3 (RunPod)", remote_id: "", capabilities: [transcription], license: MIT, commercial_use: "yes", gpu: { type: "NVIDIA L4", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 190, currency: USD, gpu_seconds_per_output_second: 0.1, cold_start_seconds: 30 } }
-      - { slug: runpod-rembg, name: "BiRefNet détourage (RunPod)", remote_id: "", capabilities: [background_removal, upscale], license: MIT, commercial_use: "yes", gpu: { type: "NVIDIA L4", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 190, currency: USD, gpu_seconds_per_output_second: 2, cold_start_seconds: 20 } }
+      - { slug: runpod-rembg, name: "BiRefNet détourage + Swin2SR ×4 (RunPod)", remote_id: "", capabilities: [background_removal, upscale], license: MIT, commercial_use: "yes", gpu: { type: "NVIDIA L4", workers_min: 0, workers_max: 1 }, pricing: { unit: gpu_second, price_micros: 190, currency: USD, gpu_seconds_per_output_second: 2, cold_start_seconds: 20 } }
 
   # ------------------------------------------------------------------ API commerciales (désactivées)
   - id: openai

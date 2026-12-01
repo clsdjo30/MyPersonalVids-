@@ -24,15 +24,24 @@ ultérieure possible d'un rôle en service autonome sans réécriture.
 « Redis (optionnel au MVP) … PG fait foi » et décrit une file PostgreSQL avec `SKIP LOCKED`,
 leases et heartbeat. CDC03 §3 demande de pouvoir désactiver Redis sur un hôte de 4 Go.
 
-**Décision.** La file des jobs, l'état, l'idempotence et le ledger restent dans PostgreSQL
-(source de vérité, transactionnelle avec la réservation budgétaire). Redis est utilisé, quand
-`REDIS_URL` est défini, pour : (1) réveiller immédiatement les workers (pub/sub) au lieu
-d'attendre le prochain polling, (2) diffuser les événements de progression vers le SSE,
-(3) le rate limiting de l'API, (4) le cache du catalogue. Sans Redis, l'application fonctionne
-en mode dégradé : polling PostgreSQL et rate limiting en mémoire.
+**Décision (révisée à l'implémentation).** La file des jobs, l'état, l'idempotence, les
+événements et le ledger restent dans PostgreSQL (source de vérité, transactionnelle avec la
+réservation budgétaire). Le **réveil des workers** et la **diffusion temps réel** passent
+aussi par PostgreSQL : `pg_notify('studio_job_wake')` à chaque mise en file (les workers font
+`LISTEN` et retombent sur un polling de quelques secondes si la connexion d'écoute tombe) et
+`pg_notify` des événements de job relayés par l'API vers le flux SSE (`/api/v1/events`), avec
+reprise par `Last-Event-ID` relue en base. Redis, quand `REDIS_URL` est défini, sert au
+**rate limiting partagé** de l'API (fenêtre glissante) et peut accueillir des caches ; sans
+Redis, le rate limiting se fait en mémoire du processus.
 
-**Conséquences.** Aucun job perdu si Redis redémarre ; Redis est présent dans Compose (dev et
-semi-prod) mais désactivable par variable d'environnement.
+**Pourquoi pas Redis pour la file ou le pub/sub.** Un seul système à sauvegarder et à
+restaurer, aucune fenêtre d'incohérence entre l'insertion d'un job et sa notification
+(`NOTIFY` est transactionnel), et un hôte de 4 Go peut couper Redis sans perte de fonction.
+
+**Conséquences.** Aucun job ni événement perdu si Redis redémarre ; Redis est présent dans
+Compose (mot de passe, sans persistance, 128 Mo LRU) mais désactivable. Vérifié par
+`crates/jobs/tests/pg.rs` (`worker_loop_processes_and_stops_gracefully`,
+`interrupted_job_is_recovered_without_resubmission`) et `crates/api/src/ratelimit.rs`.
 
 ## ADR-003 — Authentification BFF + jetons Bearer pour l'API externe
 
@@ -111,6 +120,13 @@ MIS §3 : l'architecture doit permettre l'évolution multi-utilisateur.
 propriétaire (test T01 « pas d'accès à un projet étranger »). Rôles Keycloak `admin`,
 `operator`, `viewer`. Pas de facturation ni d'organisation multi-tenant dans le périmètre.
 
+**Comptes de service (API externe, F13/F14).** Un client Keycloak à identifiants
+(`studio-integration`) obtient un jeton Bearer d'audience `studio-api`. Son utilisateur local
+(`is_service`) agit pour le compte de `users.acts_for` s'il est renseigné, sinon pour le
+premier administrateur humain : les jobs créés par l'API apparaissent dans l'interface de
+l'administrateur. Le passage au multi-utilisateur consistera à renseigner `acts_for`
+explicitement (une intégration par propriétaire).
+
 ## ADR-011 — Publication jamais automatique par défaut (contradiction apparente MIS/CDC01)
 
 **Contexte.** MIS §6 demande la programmation des publications ; CDC01 §2 interdit la
@@ -171,6 +187,39 @@ remplacent l'inférence par un backend factice (pas de GPU en CI).
 
 Versions vérifiées le 2026-12-01 sur crates.io / npm (dernières stables) : axum 0.8, tokio 1.x,
 sqlx 0.9, reqwest 0.13, openidconnect 4, jsonwebtoken 10+, object_store 0.14, redis
-(client stable), React 19, Vite 8, TanStack Query 5, Tailwind 4, Playwright 1.65. TypeScript : la
+(client stable), React 19, Vite 8, TanStack Query 5, Tailwind 4, Playwright 1.63 (épinglé sur la version dont les navigateurs sont préinstallés dans l'environnement de développement ; la CI installe les siens). TypeScript : la
 série 7 (compilateur natif) est récente ; on retient TypeScript 5.9 tant que l'outillage
 (typescript-eslint) n'est pas compatible — à réévaluer.
+
+## ADR-019 — Image unique, Compose en trois surcouches, Keycloak sous `/auth`
+
+**Décision.** Une seule image `studio` (interface statique + binaire + FFmpeg + espeak-ng,
+utilisateur non root 10001) sert l'API, les workers et les migrations. `compose.yaml` décrit
+la pile commune ; `compose.dev.yaml`, `compose.semiprod.yaml` et `compose.test.yaml` règlent
+les différences (Keycloak `start-dev`, ports locaux, configuration stricte, base jetable).
+Caddy expose un **seul nom d'hôte** : l'application à la racine et Keycloak sous `/auth`
+(console d'administration limitée au réseau local). Un seul certificat, pas de DNS à créer
+pour un sous-domaine sur le réseau local ; le passage à `auth.<domaine>` (CDC03 §3) ne
+demande que `KC_HOSTNAME` et un bloc Caddy.
+
+**Construction multi-architecture.** Native sur chaque architecture (runners GitHub amd64 et
+arm64, ou `docker compose build` directement sur le Mac mini), sans émulation QEMU : la
+compilation Rust sous émulation est trop lente pour être utile.
+
+## ADR-020 — Sauvegardes chiffrées par phrase de passe locale
+
+**Décision.** `scripts/backup.sh` produit une archive unique (dump PostgreSQL du studio et de
+Keycloak au format personnalisé, médias, empreintes SHA-256, manifeste) chiffrée par
+`openssl enc -aes-256-cbc -pbkdf2 -iter 200000` avec une phrase de passe stockée hors du
+dépôt. `scripts/restore.sh` vérifie les empreintes avant toute écriture et demande une
+confirmation écrite. Restauration testée de bout en bout (voir TESTING.md § Sauvegarde).
+Le transfert hors hôte (disque externe, NAS, stockage objet) reste au choix de l'utilisateur
+car il implique un accès externe ou une dépense.
+
+## ADR-021 — Clonage vocal sans état sur RunPod
+
+**Décision.** Les workers RunPod sont sans état : le clonage « zero-shot » (F5-TTS) valide
+l'échantillon et renvoie un identifiant dérivé de son empreinte ; à chaque synthèse, le
+studio transmet l'échantillon consenti de la voix (`voices.sample_asset_id`, consentement
+`granted`) comme référence audio par URL signée. Aucune voix n'est conservée chez RunPod ;
+révoquer le consentement bloque immédiatement toute nouvelle synthèse.
