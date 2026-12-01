@@ -92,7 +92,11 @@ fn json_of(b: &[u8]) -> Value {
 }
 
 async fn login(app: &Router, role: &str) -> Session {
-    let req = Request::post("/api/v1/auth/dev-login").header(header::CONTENT_TYPE, "application/json").header(header::ORIGIN, "http://localhost:5173").body(Body::from(json!({"role": role}).to_string())).unwrap();
+    let req = Request::post("/api/v1/auth/dev-login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::ORIGIN, "http://localhost:5173")
+        .body(Body::from(json!({"role": role}).to_string()))
+        .unwrap();
     let (s, h, b) = call(app, req).await;
     assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
     let set = h.get(header::SET_COOKIE).unwrap().to_str().unwrap();
@@ -182,7 +186,8 @@ async fn data_is_isolated_between_owners() {
     let (_, _, lb) = call(&t.app, req("GET", "/api/v1/projects", Some(&b), None)).await;
     assert!(json_of(&lb)["items"].as_array().unwrap().is_empty());
     // Référencer la ressource d'autrui dans une autre ressource est refusé.
-    let (s, _, _) = call(&t.app, req("POST", "/api/v1/edits", Some(&b), Some(json!({"project_id": pid, "name": "x", "timeline": {"width": 1080, "height": 1920, "clips": []}})))).await;
+    let (s, _, _) =
+        call(&t.app, req("POST", "/api/v1/edits", Some(&b), Some(json!({"project_id": pid, "name": "x", "timeline": {"width": 1080, "height": 1920, "clips": []}})))).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
     let (s, _, _) = call(&t.app, req("POST", "/api/v1/jobs", Some(&b), Some(json!({"kind": "tts", "project_id": pid, "input": {"text": "x"}})))).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
@@ -236,7 +241,16 @@ async fn job_lifecycle_through_api() {
     assert_eq!(s, StatusCode::OK);
     assert_eq!(json_of(&b)["job"]["status"], "queued");
     // Budget dépassé : refus explicite.
-    let (s, _, b) = call(&t.app, req("PATCH", &format!("/api/v1/budgets/{}", json_of(&call(&t.app, req("GET", "/api/v1/budgets", Some(&a), None)).await.2)["items"][0]["id"].as_str().unwrap()), Some(&a), Some(json!({"limit_micros": 1})))).await;
+    let (s, _, b) = call(
+        &t.app,
+        req(
+            "PATCH",
+            &format!("/api/v1/budgets/{}", json_of(&call(&t.app, req("GET", "/api/v1/budgets", Some(&a), None)).await.2)["items"][0]["id"].as_str().unwrap()),
+            Some(&a),
+            Some(json!({"limit_micros": 1})),
+        ),
+    )
+    .await;
     assert_eq!(s, StatusCode::OK, "{}", String::from_utf8_lossy(&b));
     let (s, _, b) = call(&t.app, req("POST", "/api/v1/jobs", Some(&a), Some(json!({"kind": "tts", "input": {"text": "Trop cher."}})))).await;
     assert_eq!(s, StatusCode::CONFLICT);
@@ -255,7 +269,9 @@ async fn job_lifecycle_through_api() {
 fn multipart(name: &str, bytes: &[u8]) -> (String, Vec<u8>) {
     let boundary = "----studio-test-boundary";
     let mut body = Vec::new();
-    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n").as_bytes());
+    body.extend_from_slice(
+        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: application/octet-stream\r\n\r\n").as_bytes(),
+    );
     body.extend_from_slice(bytes);
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
     (format!("multipart/form-data; boundary={boundary}"), body)
@@ -318,9 +334,11 @@ async fn consent_and_publication_rules() {
     // SE-11 : personne réelle sans justificatif refusée.
     let (s, _, _) = call(&t.app, req("POST", "/api/v1/actors", Some(&a), Some(json!({"name": "Julie", "kind": "real_person"})))).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
-    let (s, _, _) = call(&t.app, req("POST", "/api/v1/actors", Some(&a), Some(json!({"name": "Léa", "kind": "synthetic", "identity_prompt": "femme 30 ans, cheveux châtains"})))).await;
+    let (s, _, _) =
+        call(&t.app, req("POST", "/api/v1/actors", Some(&a), Some(json!({"name": "Léa", "kind": "synthetic", "identity_prompt": "femme 30 ans, cheveux châtains"})))).await;
     assert_eq!(s, StatusCode::CREATED);
-    let (s, _, _) = call(&t.app, req("POST", "/api/v1/voices/clone", Some(&a), Some(json!({"name": "v", "sample_asset_id": Uuid::new_v4(), "consent_asset_id": Uuid::new_v4()})))).await;
+    let (s, _, _) =
+        call(&t.app, req("POST", "/api/v1/voices/clone", Some(&a), Some(json!({"name": "v", "sample_asset_id": Uuid::new_v4(), "consent_asset_id": Uuid::new_v4()})))).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "consentement explicite exigé");
     // Publication : jamais sans validation humaine des droits.
     let (s, _, b) = call(&t.app, req("POST", "/api/v1/publications", Some(&a), Some(json!({"platform": "tiktok", "render_id": Uuid::new_v4()})))).await;

@@ -147,11 +147,12 @@ async fn get_render(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uuid
 /// Validation humaine d'un rendu (préalable à toute publication).
 async fn approve_render(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
     u.require_write()?;
-    let r: Option<Value> = sqlx::query_scalar("UPDATE renders SET approved_at = COALESCE(approved_at, now()) WHERE id = $1 AND owner_id = $2 RETURNING to_jsonb(renders.*) - 'timeline'")
-        .bind(id)
-        .bind(u.owner)
-        .fetch_optional(&st.ctx.db)
-        .await?;
+    let r: Option<Value> =
+        sqlx::query_scalar("UPDATE renders SET approved_at = COALESCE(approved_at, now()) WHERE id = $1 AND owner_id = $2 RETURNING to_jsonb(renders.*) - 'timeline'")
+            .bind(id)
+            .bind(u.owner)
+            .fetch_optional(&st.ctx.db)
+            .await?;
     let r = r.ok_or_else(|| ApiError::not_found("rendu"))?;
     audit(&st.ctx.db, Some(u.user_id), "render.approve", Some(("render", id.to_string())), "success", u.ip.as_deref(), json!({})).await;
     Ok(Json(r))
@@ -167,7 +168,8 @@ struct ReframeReq {
 /// Variation de cadrage (AU-05) : nouveau rendu du même montage dans un autre ratio.
 async fn reframe(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uuid>, Json(r): Json<ReframeReq>) -> ApiResult<(StatusCode, Json<Value>)> {
     u.require_write()?;
-    let row: Option<(Value, Option<Uuid>)> = sqlx::query_as("SELECT timeline, project_id FROM renders WHERE id = $1 AND owner_id = $2").bind(id).bind(u.owner).fetch_optional(&st.ctx.db).await?;
+    let row: Option<(Value, Option<Uuid>)> =
+        sqlx::query_as("SELECT timeline, project_id FROM renders WHERE id = $1 AND owner_id = $2").bind(id).bind(u.owner).fetch_optional(&st.ctx.db).await?;
     let (tl, project) = row.ok_or_else(|| ApiError::not_found("rendu"))?;
     let input = json!({"timeline": tl, "aspect": r.aspect, "quality": r.quality, "name": format!("Recadrage {}", r.aspect)});
     let ri: studio_jobs::render_job::RenderInput = serde_json::from_value(input.clone())?;
@@ -226,7 +228,9 @@ async fn generate_variants(State(st): State<AppState>, u: AuthUser, Path(id): Pa
             None => None,
         },
         match c["product_id"].as_str() {
-            Some(p) => sqlx::query_as("SELECT name, description, benefits FROM products WHERE id = $1::uuid AND owner_id = $2").bind(p).bind(u.owner).fetch_optional(&st.ctx.db).await?,
+            Some(p) => {
+                sqlx::query_as("SELECT name, description, benefits FROM products WHERE id = $1::uuid AND owner_id = $2").bind(p).bind(u.owner).fetch_optional(&st.ctx.db).await?
+            }
             None => None,
         },
     );
@@ -248,16 +252,18 @@ async fn generate_variants(State(st): State<AppState>, u: AuthUser, Path(id): Pa
             affiliate: c["is_affiliate"].as_bool().unwrap_or(false),
             ..Default::default()
         };
-        let variant: Uuid = sqlx::query_scalar("INSERT INTO ad_variants (owner_id, campaign_id, label, template, angle, audience, format, status) VALUES ($1,$2,$3,$4,$5,$6,$7,'producing') RETURNING id")
-            .bind(u.owner)
-            .bind(id)
-            .bind(&label)
-            .bind(t)
-            .bind(&angle)
-            .bind(&brief.audience)
-            .bind(AdTemplate::parse(t).map(|x| x.platform().preset().aspect).unwrap_or("9:16"))
-            .fetch_one(&st.ctx.db)
-            .await?;
+        let variant: Uuid = sqlx::query_scalar(
+            "INSERT INTO ad_variants (owner_id, campaign_id, label, template, angle, audience, format, status) VALUES ($1,$2,$3,$4,$5,$6,$7,'producing') RETURNING id",
+        )
+        .bind(u.owner)
+        .bind(id)
+        .bind(&label)
+        .bind(t)
+        .bind(&angle)
+        .bind(&brief.audience)
+        .bind(AdTemplate::parse(t).map(|x| x.platform().preset().aspect).unwrap_or("9:16"))
+        .fetch_one(&st.ctx.db)
+        .await?;
         let input = AdPipelineInput {
             brief,
             variant_hint: Some(format!("variante {label} – angle : {angle}")),
@@ -278,7 +284,16 @@ async fn generate_variants(State(st): State<AppState>, u: AuthUser, Path(id): Pa
         sqlx::query("UPDATE ad_variants SET job_id = $2 WHERE id = $1").bind(variant).bind(created.job.id).execute(&st.ctx.db).await?;
         out.push(json!({"variant_id": variant, "label": label, "template": t, "job": created.job, "needs_confirmation": created.needs_confirmation}));
     }
-    audit(&st.ctx.db, Some(u.user_id), "campaign.generate_variants", Some(("campaign", id.to_string())), "success", u.ip.as_deref(), json!({"count": out.len(), "estimate": total_estimate})).await;
+    audit(
+        &st.ctx.db,
+        Some(u.user_id),
+        "campaign.generate_variants",
+        Some(("campaign", id.to_string())),
+        "success",
+        u.ip.as_deref(),
+        json!({"count": out.len(), "estimate": total_estimate}),
+    )
+    .await;
     Ok((StatusCode::ACCEPTED, Json(json!({"items": out, "estimate_micros": total_estimate}))))
 }
 
@@ -352,7 +367,11 @@ async fn export_pub(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uuid
     if !matches!(p.status.as_str(), "approved" | "scheduled" | "exported") {
         return Err(ApiError::conflict("approuvez la publication (droits vérifiés) avant l'export"));
     }
-    let asset: Option<(Uuid,)> = sqlx::query_as("SELECT output_asset_id FROM renders WHERE id = $1 AND owner_id = $2 AND output_asset_id IS NOT NULL").bind(p.render_id).bind(u.owner).fetch_optional(&st.ctx.db).await?;
+    let asset: Option<(Uuid,)> = sqlx::query_as("SELECT output_asset_id FROM renders WHERE id = $1 AND owner_id = $2 AND output_asset_id IS NOT NULL")
+        .bind(p.render_id)
+        .bind(u.owner)
+        .fetch_optional(&st.ctx.db)
+        .await?;
     let a = studio_jobs::assets::get_owned(&st.ctx.db, asset.ok_or_else(|| ApiError::not_found("rendu"))?.0, u.owner).await?;
     let mut caption = p.caption.clone();
     if p.affiliate_disclosure && !caption.to_lowercase().contains("affili") {

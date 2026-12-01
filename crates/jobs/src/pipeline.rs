@@ -209,7 +209,11 @@ async fn advance(ctx: &Ctx, job: &JobRow) -> Result<()> {
                 }
                 "tts" => {
                     let text = st.spoken_text.clone().ok_or_else(|| ServiceError::Invalid("texte du script manquant".into()))?;
-                    new(JobKind::Tts, json!({"text": text, "voice_ref": input.voice_ref, "speed": input.voice_speed, "emotion": input.voice_emotion, "retention": "intermediate", "language": input.brief.language}), &input.tts)
+                    new(
+                        JobKind::Tts,
+                        json!({"text": text, "voice_ref": input.voice_ref, "speed": input.voice_speed, "emotion": input.voice_emotion, "retention": "intermediate", "language": input.brief.language}),
+                        &input.tts,
+                    )
                 }
                 "avatar" => {
                     let dims = dims(&input);
@@ -234,7 +238,8 @@ async fn advance(ctx: &Ctx, job: &JobRow) -> Result<()> {
                 }
                 "render" => {
                     let tl = build_timeline(ctx, job.owner_id, &input, &st).await?;
-                    let mut nj = NewJob::new(job.owner_id, JobKind::Render, json!({"timeline": tl, "name": input.name.clone().unwrap_or_else(|| format!("Pub {}", input.brief.product))}));
+                    let mut nj =
+                        NewJob::new(job.owner_id, JobKind::Render, json!({"timeline": tl, "name": input.name.clone().unwrap_or_else(|| format!("Pub {}", input.brief.product))}));
                     nj.project = job.project_id;
                     nj.parent = Some(job.id);
                     nj.estimate_override = Some(0);
@@ -258,7 +263,8 @@ async fn advance(ctx: &Ctx, job: &JobRow) -> Result<()> {
                 let primary = out.get("primary_asset_id").and_then(Value::as_str).and_then(|s| s.parse::<Uuid>().ok());
                 match step.as_str() {
                     "script" => {
-                        let sid: Uuid = out.get("script_id").and_then(Value::as_str).and_then(|s| s.parse().ok()).ok_or_else(|| ServiceError::Internal("script_id manquant".into()))?;
+                        let sid: Uuid =
+                            out.get("script_id").and_then(Value::as_str).and_then(|s| s.parse().ok()).ok_or_else(|| ServiceError::Internal("script_id manquant".into()))?;
                         let s = content::get_script(&ctx.db, job.owner_id, sid).await?;
                         st.script_id = Some(sid);
                         st.spoken_text = Some(s.spoken_text());
@@ -285,7 +291,13 @@ async fn advance(ctx: &Ctx, job: &JobRow) -> Result<()> {
                         st.export_asset_id = primary;
                         st.step = "done".into();
                         if let (Some(v), Some(r)) = (input.variant_id, st.render_id) {
-                            sqlx::query("UPDATE ad_variants SET render_id = $2, script_id = COALESCE(script_id, $3), status = 'ready' WHERE id = $1 AND owner_id = $4").bind(v).bind(r).bind(st.script_id).bind(job.owner_id).execute(&ctx.db).await?;
+                            sqlx::query("UPDATE ad_variants SET render_id = $2, script_id = COALESCE(script_id, $3), status = 'ready' WHERE id = $1 AND owner_id = $4")
+                                .bind(v)
+                                .bind(r)
+                                .bind(st.script_id)
+                                .bind(job.owner_id)
+                                .execute(&ctx.db)
+                                .await?;
                         }
                     }
                     _ => {}
@@ -299,7 +311,14 @@ async fn advance(ctx: &Ctx, job: &JobRow) -> Result<()> {
                     continue;
                 }
                 let msg = child.error.as_ref().and_then(|e| e.get("message")).and_then(Value::as_str).unwrap_or("échec").to_owned();
-                repo::finish(&ctx.db, job, JobStatus::Failed, Some(serde_json::to_value(&st)?), Some(json!({"message": format!("étape « {step} » : {msg}"), "child_job_id": child.id}))).await?;
+                repo::finish(
+                    &ctx.db,
+                    job,
+                    JobStatus::Failed,
+                    Some(serde_json::to_value(&st)?),
+                    Some(json!({"message": format!("étape « {step} » : {msg}"), "child_job_id": child.id})),
+                )
+                .await?;
                 return Ok(());
             }
             JobStatus::AwaitingConfirmation => {
@@ -345,7 +364,18 @@ pub async fn build_timeline(ctx: &Ctx, owner: Uuid, input: &AdPipelineInput, st:
     let audio_ms = st.audio_ms.unwrap_or(15_000).max(1000);
     let avatar_ms = avatar_row.duration_ms.map(|d| d as u64).unwrap_or(audio_ms);
     let total = audio_ms.min(avatar_ms.max(audio_ms));
-    let base_clip = |trim: u64, dur: u64| Clip { asset_id: avatar, trim_start_ms: trim, duration_ms: dur, fit: Fit::Cover, crop: None, transition_in: None, keep_audio: false, volume: 1.0, motion: Some(Motion::None), speed: None };
+    let base_clip = |trim: u64, dur: u64| Clip {
+        asset_id: avatar,
+        trim_start_ms: trim,
+        duration_ms: dur,
+        fit: Fit::Cover,
+        crop: None,
+        transition_in: None,
+        keep_audio: false,
+        volume: 1.0,
+        motion: Some(Motion::None),
+        speed: None,
+    };
     let mut clips = Vec::new();
     match st.broll_asset_id {
         Some(b) if total > 9_000 => {
@@ -354,7 +384,18 @@ pub async fn build_timeline(ctx: &Ctx, owner: Uuid, input: &AdPipelineInput, st:
             let t1 = (total * 2 / 5).max(2500);
             let fade = 300;
             clips.push(base_clip(0, t1));
-            let mut bc = Clip { asset_id: b, trim_start_ms: 0, duration_ms: bdur + fade, fit: Fit::Cover, crop: None, transition_in: Some(Transition { kind: TransitionKind::Dissolve, duration_ms: fade as u32 }), keep_audio: false, volume: 1.0, motion: None, speed: None };
+            let mut bc = Clip {
+                asset_id: b,
+                trim_start_ms: 0,
+                duration_ms: bdur + fade,
+                fit: Fit::Cover,
+                crop: None,
+                transition_in: Some(Transition { kind: TransitionKind::Dissolve, duration_ms: fade as u32 }),
+                keep_audio: false,
+                volume: 1.0,
+                motion: None,
+                speed: None,
+            };
             if broll.kind == "image" {
                 bc.motion = Some(Motion::ZoomIn);
             }
@@ -395,16 +436,52 @@ pub async fn build_timeline(ctx: &Ctx, owner: Uuid, input: &AdPipelineInput, st:
             (true, false) => "Lien affilié",
             _ => "Contenu généré par IA",
         };
-        overlays.push(Overlay { content: OverlayContent::Text { text: label.into(), font_size: (w / 40).max(14), color: "white".into(), box_color: Some("#000000".into()), bold: false }, start_ms: 0, end_ms: total, anchor: Anchor::TopLeft, margin: 0.03, animation: Animation::None });
+        overlays.push(Overlay {
+            content: OverlayContent::Text { text: label.into(), font_size: (w / 40).max(14), color: "white".into(), box_color: Some("#000000".into()), bold: false },
+            start_ms: 0,
+            end_ms: total,
+            anchor: Anchor::TopLeft,
+            margin: 0.03,
+            animation: Animation::None,
+        });
     }
     if let Some(logo) = input.logo_asset_id {
         assets::get_owned(&ctx.db, logo, owner).await?;
-        overlays.push(Overlay { content: OverlayContent::Image { asset_id: logo, width_ratio: 0.18, opacity: 0.95 }, start_ms: 0, end_ms: total, anchor: Anchor::TopRight, margin: 0.03, animation: Animation::None });
+        overlays.push(Overlay {
+            content: OverlayContent::Image { asset_id: logo, width_ratio: 0.18, opacity: 0.95 },
+            start_ms: 0,
+            end_ms: total,
+            anchor: Anchor::TopRight,
+            margin: 0.03,
+            animation: Animation::None,
+        });
     }
-    let mut audio = vec![AudioTrack { asset_id: voice, role: AudioRole::Voice, start_ms: 0, trim_start_ms: 0, duration_ms: Some(total), volume: 1.0, fade_in_ms: 0, fade_out_ms: 0, duck_under_voice: false, loop_to_end: false }];
+    let mut audio = vec![AudioTrack {
+        asset_id: voice,
+        role: AudioRole::Voice,
+        start_ms: 0,
+        trim_start_ms: 0,
+        duration_ms: Some(total),
+        volume: 1.0,
+        fade_in_ms: 0,
+        fade_out_ms: 0,
+        duck_under_voice: false,
+        loop_to_end: false,
+    }];
     if let Some(m) = input.music_asset_id {
         assets::get_owned(&ctx.db, m, owner).await?;
-        audio.push(AudioTrack { asset_id: m, role: AudioRole::Music, start_ms: 0, trim_start_ms: 0, duration_ms: None, volume: 0.35, fade_in_ms: 500, fade_out_ms: 1200, duck_under_voice: true, loop_to_end: true });
+        audio.push(AudioTrack {
+            asset_id: m,
+            role: AudioRole::Music,
+            start_ms: 0,
+            trim_start_ms: 0,
+            duration_ms: None,
+            volume: 0.35,
+            fade_in_ms: 500,
+            fade_out_ms: 1200,
+            duck_under_voice: true,
+            loop_to_end: true,
+        });
     }
     let subtitles = if input.subtitles {
         let text = st.spoken_text.clone().unwrap_or_default();

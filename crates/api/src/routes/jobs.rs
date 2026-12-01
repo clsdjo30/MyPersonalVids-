@@ -97,7 +97,16 @@ pub async fn submit(st: &AppState, u: &AuthUser, nj: NewJob) -> ApiResult<(Statu
     let kind = nj.kind;
     let c = service::create(&st.ctx, nj).await?;
     if c.created {
-        audit(&st.ctx.db, Some(u.user_id), "job.create", Some(("job", c.job.id.to_string())), "success", u.ip.as_deref(), json!({"kind": kind.as_str(), "estimate": c.job.estimated_micros, "needs_confirmation": c.needs_confirmation})).await;
+        audit(
+            &st.ctx.db,
+            Some(u.user_id),
+            "job.create",
+            Some(("job", c.job.id.to_string())),
+            "success",
+            u.ip.as_deref(),
+            json!({"kind": kind.as_str(), "estimate": c.job.estimated_micros, "needs_confirmation": c.needs_confirmation}),
+        )
+        .await;
     }
     let code = if c.created { StatusCode::ACCEPTED } else { StatusCode::OK };
     Ok((code, Json(serde_json::to_value(&c)?)))
@@ -107,7 +116,8 @@ async fn preview(State(st): State<AppState>, u: AuthUser, Json(r): Json<JobReque
     let nj = build_job(&st, &u, r, None).await?;
     let (sel, estimate) = service::preview(&st.ctx, &nj).await?;
     // Seuil de confirmation applicable (FI-09).
-    let threshold: Option<i64> = sqlx::query_scalar("SELECT confirm_threshold_micros FROM budgets WHERE owner_id = $1 AND scope = 'monthly'").bind(u.owner).fetch_optional(&st.ctx.db).await?.flatten();
+    let threshold: Option<i64> =
+        sqlx::query_scalar("SELECT confirm_threshold_micros FROM budgets WHERE owner_id = $1 AND scope = 'monthly'").bind(u.owner).fetch_optional(&st.ctx.db).await?.flatten();
     let threshold = threshold.or(st.ctx.cfg.default_confirm_threshold);
     Ok(Json(json!({
         "estimate_micros": estimate,
@@ -146,7 +156,12 @@ async fn get_one(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uuid>) 
         .fetch_all(&st.ctx.db)
         .await?;
     let model: Option<Value> = match job.model_id {
-        Some(m) => sqlx::query_scalar("SELECT jsonb_build_object('id', id, 'slug', slug, 'name', name, 'provider_id', provider_id, 'version', version) FROM models WHERE id = $1").bind(m).fetch_optional(&st.ctx.db).await?,
+        Some(m) => {
+            sqlx::query_scalar("SELECT jsonb_build_object('id', id, 'slug', slug, 'name', name, 'provider_id', provider_id, 'version', version) FROM models WHERE id = $1")
+                .bind(m)
+                .fetch_optional(&st.ctx.db)
+                .await?
+        }
         None => None,
     };
     Ok(Json(json!({"job": job, "model": model, "children": children, "attempts": attempts, "costs": costs})))

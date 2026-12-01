@@ -23,7 +23,10 @@ pub async fn tick(ctx: &Ctx) -> Result<Report> {
     let mut r = Report { recovered_jobs: repo::recover_expired(&ctx.db).await?, ..Default::default() };
 
     // Rétention : brouillons 30 j, intermédiaires 7 j (jamais les exports « keep »).
-    let expired: Vec<(Uuid, Uuid)> = sqlx::query_as("SELECT id, owner_id FROM assets WHERE deleted_at IS NULL AND expires_at IS NOT NULL AND expires_at < now() AND retention <> 'keep' LIMIT 500").fetch_all(&ctx.db).await?;
+    let expired: Vec<(Uuid, Uuid)> =
+        sqlx::query_as("SELECT id, owner_id FROM assets WHERE deleted_at IS NULL AND expires_at IS NOT NULL AND expires_at < now() AND retention <> 'keep' LIMIT 500")
+            .fetch_all(&ctx.db)
+            .await?;
     for (id, owner) in expired {
         if let Ok(a) = assets::get_owned(&ctx.db, id, owner).await {
             // ne pas supprimer un média encore référencé par un acteur, une voix ou un rendu

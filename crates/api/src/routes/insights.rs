@@ -27,7 +27,8 @@ pub fn router() -> Router<AppState> {
 }
 
 async fn list_benchmarks(State(st): State<AppState>, u: AuthUser) -> ApiResult<Json<Value>> {
-    let rows: Vec<Value> = sqlx::query_scalar("SELECT to_jsonb(b) - 'inputs' FROM benchmarks b WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 200").bind(u.owner).fetch_all(&st.ctx.db).await?;
+    let rows: Vec<Value> =
+        sqlx::query_scalar("SELECT to_jsonb(b) - 'inputs' FROM benchmarks b WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 200").bind(u.owner).fetch_all(&st.ctx.db).await?;
     Ok(Json(json!({"items": rows})))
 }
 
@@ -37,7 +38,16 @@ async fn create_benchmark(State(st): State<AppState>, u: AuthUser, Json(nb): Jso
         return Err(ApiError::invalid("plafond de dépense explicite requis (OR-09)"));
     }
     let (row, created) = benchmark::create(&st.ctx, u.owner, nb).await?;
-    audit(&st.ctx.db, Some(u.user_id), "benchmark.create", Some(("benchmark", row.id.to_string())), "success", u.ip.as_deref(), json!({"cap": row.budget_cap_micros, "models": row.model_ids.len()})).await;
+    audit(
+        &st.ctx.db,
+        Some(u.user_id),
+        "benchmark.create",
+        Some(("benchmark", row.id.to_string())),
+        "success",
+        u.ip.as_deref(),
+        json!({"cap": row.budget_cap_micros, "models": row.model_ids.len()}),
+    )
+    .await;
     Ok((StatusCode::ACCEPTED, Json(json!({"benchmark": row, "job": created.job, "needs_confirmation": created.needs_confirmation}))))
 }
 
@@ -139,7 +149,8 @@ struct LedgerQ {
     offset: Option<i64>,
 }
 
-const LEDGER_SQL: &str = "SELECT jsonb_build_object('id', l.id, 'created_at', l.created_at, 'entry_type', l.entry_type, 'provider_id', l.provider_id, 'model', m.slug, 'project', p.name,
+const LEDGER_SQL: &str =
+    "SELECT jsonb_build_object('id', l.id, 'created_at', l.created_at, 'entry_type', l.entry_type, 'provider_id', l.provider_id, 'model', m.slug, 'project', p.name,
         'job_id', l.job_id, 'production_type', l.production_type, 'amount_micros', l.amount_micros, 'currency', l.currency, 'reference_micros', l.reference_micros,
         'gpu_ms', l.gpu_ms, 'is_test', l.is_test, 'note', l.note, 'invoice_ref', l.invoice_ref)
      FROM cost_ledger l LEFT JOIN models m ON m.id = l.model_id LEFT JOIN projects p ON p.id = l.project_id
@@ -177,7 +188,22 @@ fn csv_cell(v: &Value) -> String {
 
 async fn ledger_csv(State(st): State<AppState>, u: AuthUser, Query(q): Query<LedgerQ>) -> ApiResult<Response> {
     let rows = ledger_rows(&st, &u, &LedgerQ { limit: Some(q.limit.unwrap_or(100_000)), ..q }, 100_000).await?;
-    let cols = ["created_at", "entry_type", "provider_id", "model", "project", "job_id", "production_type", "amount_micros", "currency", "reference_micros", "gpu_ms", "is_test", "note", "invoice_ref"];
+    let cols = [
+        "created_at",
+        "entry_type",
+        "provider_id",
+        "model",
+        "project",
+        "job_id",
+        "production_type",
+        "amount_micros",
+        "currency",
+        "reference_micros",
+        "gpu_ms",
+        "is_test",
+        "note",
+        "invoice_ref",
+    ];
     let mut out = cols.join(",");
     out.push('\n');
     for r in rows {
@@ -220,7 +246,8 @@ async fn record_invoice(State(st): State<AppState>, u: AuthUser, Json(i): Json<I
     .bind(&i.invoice_ref)
     .fetch_one(&st.ctx.db)
     .await?;
-    audit(&st.ctx.db, Some(u.user_id), "finance.invoice", None, "success", u.ip.as_deref(), json!({"provider": i.provider_id, "amount": i.amount_micros, "currency": i.currency})).await;
+    audit(&st.ctx.db, Some(u.user_id), "finance.invoice", None, "success", u.ip.as_deref(), json!({"provider": i.provider_id, "amount": i.amount_micros, "currency": i.currency}))
+        .await;
     Ok((StatusCode::CREATED, Json(row)))
 }
 

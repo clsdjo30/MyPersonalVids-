@@ -48,7 +48,8 @@ async fn list_scripts(State(st): State<AppState>, u: AuthUser, Query(q): Query<S
            AND ($3::uuid IS NOT NULL OR version = (SELECT max(version) FROM scripts x WHERE x.lineage_id = s.lineage_id))
          ORDER BY created_at DESC LIMIT $4"
     );
-    let rows: Vec<ScriptRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(u.owner).bind(q.project_id).bind(q.lineage_id).bind(q.limit.unwrap_or(100).clamp(1, 500)).fetch_all(&st.ctx.db).await?;
+    let rows: Vec<ScriptRow> =
+        sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(u.owner).bind(q.project_id).bind(q.lineage_id).bind(q.limit.unwrap_or(100).clamp(1, 500)).fetch_all(&st.ctx.db).await?;
     Ok(Json(json!({"items": rows})))
 }
 
@@ -136,7 +137,17 @@ async fn gen_job(st: &AppState, u: &AuthUser, kind: &str, g: GenReq, extra: Valu
     if let (Value::Object(a), Value::Object(b)) = (&mut input, extra) {
         a.extend(b);
     }
-    let r = JobRequest { kind: kind.into(), input, constraints: None, mode: g.mode, model_id: g.model_id, project_id: g.project_id, priority: Some(2), confirmed: g.confirmed, idempotency_key: None };
+    let r = JobRequest {
+        kind: kind.into(),
+        input,
+        constraints: None,
+        mode: g.mode,
+        model_id: g.model_id,
+        project_id: g.project_id,
+        priority: Some(2),
+        confirmed: g.confirmed,
+        idempotency_key: None,
+    };
     let nj = build_job(st, u, r, None).await?;
     submit(st, u, nj).await
 }
@@ -247,7 +258,17 @@ async fn generate_ref(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uu
     }
     let view = g.view.unwrap_or_else(|| "face".into());
     let input = json!({"actor_id": id, "reference_view": view, "prompt": g.scene, "output_name": format!("{} – {view}", a["name"].as_str().unwrap_or("acteur")), "extra": {"count": g.count.unwrap_or(1).clamp(1, 4)}});
-    let r = JobRequest { kind: "actor_image".into(), input, constraints: None, mode: None, model_id: g.model_id, project_id: None, priority: Some(1), confirmed: g.confirmed, idempotency_key: None };
+    let r = JobRequest {
+        kind: "actor_image".into(),
+        input,
+        constraints: None,
+        mode: None,
+        model_id: g.model_id,
+        project_id: None,
+        priority: Some(1),
+        confirmed: g.confirmed,
+        idempotency_key: None,
+    };
     let nj = build_job(&st, &u, r, None).await?;
     submit(&st, &u, nj).await
 }
@@ -267,7 +288,11 @@ async fn actor_version(State(st): State<AppState>, u: AuthUser, Path(id): Path<U
     .fetch_one(&mut *tx)
     .await?;
     let nid: Uuid = serde_json::from_value(new["id"].clone())?;
-    sqlx::query("INSERT INTO actor_references (actor_id, asset_id, view, is_primary) SELECT $2, asset_id, view, is_primary FROM actor_references WHERE actor_id = $1").bind(id).bind(nid).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO actor_references (actor_id, asset_id, view, is_primary) SELECT $2, asset_id, view, is_primary FROM actor_references WHERE actor_id = $1")
+        .bind(id)
+        .bind(nid)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(new)))
 }
@@ -304,7 +329,17 @@ async fn clone_voice(State(st): State<AppState>, u: AuthUser, Json(c): Json<Clon
         sqlx::query("UPDATE assets SET retention = 'keep', expires_at = NULL WHERE id = $1").bind(id).execute(&st.ctx.db).await?;
     }
     let input = json!({"audio_asset_id": c.sample_asset_id, "consent_asset_id": c.consent_asset_id, "voice_name": c.name, "language": c.language.unwrap_or_else(|| "fr".into())});
-    let r = JobRequest { kind: "voice_clone".into(), input, constraints: None, mode: None, model_id: c.model_id, project_id: None, priority: Some(1), confirmed: c.confirmed, idempotency_key: None };
+    let r = JobRequest {
+        kind: "voice_clone".into(),
+        input,
+        constraints: None,
+        mode: None,
+        model_id: c.model_id,
+        project_id: None,
+        priority: Some(1),
+        confirmed: c.confirmed,
+        idempotency_key: None,
+    };
     let nj = build_job(&st, &u, r, None).await?;
     submit(&st, &u, nj).await
 }
@@ -328,7 +363,8 @@ async fn preview_voice(State(st): State<AppState>, u: AuthUser, Path(id): Path<U
     }
     let text: String = p.text.chars().take(500).collect();
     let input = json!({"text": text, "voice_ref": id, "speed": p.speed, "emotion": p.emotion, "retention": "draft", "language": v["language"]});
-    let r = JobRequest { kind: "tts".into(), input, constraints: None, mode: None, model_id: None, project_id: None, priority: Some(3), confirmed: p.confirmed, idempotency_key: None };
+    let r =
+        JobRequest { kind: "tts".into(), input, constraints: None, mode: None, model_id: None, project_id: None, priority: Some(3), confirmed: p.confirmed, idempotency_key: None };
     let nj = build_job(&st, &u, r, None).await?;
     submit(&st, &u, nj).await
 }

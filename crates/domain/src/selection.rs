@@ -135,10 +135,7 @@ fn rejection_reason(c: &Candidate, p: &Policy, automatic: bool) -> Option<String
     }
     if automatic {
         if !c.trusted && c.quality_samples < p.min_samples {
-            return Some(format!(
-                "échantillons insuffisants ({} < {}) : à évaluer par benchmark",
-                c.quality_samples, p.min_samples
-            ));
+            return Some(format!("échantillons insuffisants ({} < {}) : à évaluer par benchmark", c.quality_samples, p.min_samples));
         }
         if let (Some(min), Some(q)) = (p.min_quality, c.quality_score)
             && q < min
@@ -155,9 +152,7 @@ pub fn select(candidates: &[Candidate], policy: &Policy) -> Result<Selection, Se
     let mut eligible: Vec<&Candidate> = Vec::new();
 
     if !automatic {
-        let wanted = policy
-            .manual_model
-            .ok_or_else(|| SelectionError::ManualModelRejected { reason: "aucun modèle indiqué".into() })?;
+        let wanted = policy.manual_model.ok_or_else(|| SelectionError::ManualModelRejected { reason: "aucun modèle indiqué".into() })?;
         let c = candidates
             .iter()
             .find(|c| c.model_id == wanted)
@@ -192,37 +187,20 @@ pub fn select(candidates: &[Candidate], policy: &Policy) -> Result<Selection, Se
     let mut ranked: Vec<Ranked> = eligible
         .iter()
         .map(|c| {
-            let cost_norm = if max_cost > min_cost {
-                (c.estimated_cost as f64 - min_cost) / (max_cost - min_cost)
-            } else {
-                0.0
-            };
+            let cost_norm = if max_cost > min_cost { (c.estimated_cost as f64 - min_cost) / (max_cost - min_cost) } else { 0.0 };
             let lat_norm = c.avg_latency_ms.map(|l| l as f64 / max_lat).unwrap_or(0.5);
             let score = match policy.mode {
                 SelectionMode::Economic => 1.0 - cost_norm + 0.001 * quality(c),
                 SelectionMode::Quality => quality(c) * reliability(c) + 0.001 * (1.0 - cost_norm),
-                SelectionMode::Balanced => {
-                    0.5 * quality(c) * reliability(c) + 0.3 * (1.0 - cost_norm) + 0.2 * (1.0 - lat_norm)
-                }
+                SelectionMode::Balanced => 0.5 * quality(c) * reliability(c) + 0.3 * (1.0 - cost_norm) + 0.2 * (1.0 - lat_norm),
                 SelectionMode::Manual => unreachable!(),
             };
             Ranked { model_id: c.model_id, label: c.label.clone(), score, estimated_cost: c.estimated_cost }
         })
         .collect();
-    ranked.sort_by(|a, b| {
-        b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(a.estimated_cost.cmp(&b.estimated_cost))
-    });
+    ranked.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal).then(a.estimated_cost.cmp(&b.estimated_cost)));
 
-    let explanation = format!(
-        "mode {} : {} retenu parmi {} admissible(s), {} écarté(s)",
-        policy.mode.as_str(),
-        ranked[0].label,
-        ranked.len(),
-        rejected.len()
-    );
+    let explanation = format!("mode {} : {} retenu parmi {} admissible(s), {} écarté(s)", policy.mode.as_str(), ranked[0].label, ranked.len(), rejected.len());
     Ok(Selection { ranked, rejected, explanation })
 }
 

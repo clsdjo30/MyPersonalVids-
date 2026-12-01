@@ -58,7 +58,11 @@ async fn ctx(db: &TestDb, work: &std::path::Path) -> Ctx {
 }
 
 async fn user(db: &PgPool) -> Uuid {
-    sqlx::query_scalar("INSERT INTO users (oidc_sub, email, roles) VALUES ($1, 'test@example.invalid', '{admin}') RETURNING id").bind(Uuid::new_v4().to_string()).fetch_one(db).await.unwrap()
+    sqlx::query_scalar("INSERT INTO users (oidc_sub, email, roles) VALUES ($1, 'test@example.invalid', '{admin}') RETURNING id")
+        .bind(Uuid::new_v4().to_string())
+        .fetch_one(db)
+        .await
+        .unwrap()
 }
 
 fn tts(owner: Uuid, text: &str) -> NewJob {
@@ -153,12 +157,14 @@ async fn tts_job_runs_end_to_end_with_cost_and_asset() {
     let job = repo::get(&c.db, created.job.id).await.unwrap();
     assert_eq!(job.status(), JobStatus::Succeeded, "erreur : {:?}", job.error);
     let asset: Uuid = job.output.as_ref().and_then(|o| o["primary_asset_id"].as_str()).unwrap().parse().unwrap();
-    let (kind, simulated, size): (String, bool, i64) = sqlx::query_as("SELECT kind, maturity = 'simulated', size_bytes FROM assets WHERE id = $1").bind(asset).fetch_one(&c.db).await.unwrap();
+    let (kind, simulated, size): (String, bool, i64) =
+        sqlx::query_as("SELECT kind, maturity = 'simulated', size_bytes FROM assets WHERE id = $1").bind(asset).fetch_one(&c.db).await.unwrap();
     assert_eq!(kind, "audio");
     assert!(simulated, "les sorties simulées sont marquées comme telles");
     assert!(size > 1000);
     // Réservation libérée, coût réel enregistré.
-    let rows: Vec<(String, i64)> = sqlx::query_as("SELECT entry_type, reference_micros FROM cost_ledger WHERE job_id = $1 ORDER BY created_at").bind(job.id).fetch_all(&c.db).await.unwrap();
+    let rows: Vec<(String, i64)> =
+        sqlx::query_as("SELECT entry_type, reference_micros FROM cost_ledger WHERE job_id = $1 ORDER BY created_at").bind(job.id).fetch_all(&c.db).await.unwrap();
     let kinds: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
     assert!(kinds.contains(&"reserved") && kinds.contains(&"released") && (kinds.contains(&"actual") || kinds.contains(&"pending_confirmation")), "{kinds:?}");
     let reserved: i64 = rows.iter().filter(|r| r.0 == "reserved" || r.0 == "released").map(|r| if r.0 == "reserved" { r.1 } else { -r.1.abs() }).sum();
@@ -186,7 +192,13 @@ async fn budget_is_never_exceeded_under_concurrency() {
     assert!(est > 0);
     // Budget mensuel = 3 estimations et demie ; seuil de confirmation au-dessus.
     let limit = est * 7 / 2;
-    sqlx::query("INSERT INTO budgets (owner_id, scope, limit_micros, confirm_threshold_micros) VALUES ($1, 'monthly', $2, $3)").bind(owner).bind(limit).bind(limit * 10).execute(&c.db).await.unwrap();
+    sqlx::query("INSERT INTO budgets (owner_id, scope, limit_micros, confirm_threshold_micros) VALUES ($1, 'monthly', $2, $3)")
+        .bind(owner)
+        .bind(limit)
+        .bind(limit * 10)
+        .execute(&c.db)
+        .await
+        .unwrap();
     let mut set = tokio::task::JoinSet::new();
     for _ in 0..10 {
         let c = c.clone();
@@ -254,7 +266,11 @@ async fn interrupted_job_is_recovered_without_resubmission() {
     let owner = user(&c.db).await;
     let created = service::create(&c, tts(owner, "reprise après coupure")).await.unwrap();
     let j = repo::claim(&c.db, "ai", "worker-mort", 30).await.unwrap().unwrap();
-    sqlx::query("UPDATE jobs SET status = 'waiting_provider', provider_job_id = 'mock-ancien', lease_until = now() - interval '1 second' WHERE id = $1").bind(j.id).execute(&c.db).await.unwrap();
+    sqlx::query("UPDATE jobs SET status = 'waiting_provider', provider_job_id = 'mock-ancien', lease_until = now() - interval '1 second' WHERE id = $1")
+        .bind(j.id)
+        .execute(&c.db)
+        .await
+        .unwrap();
     assert!(repo::heartbeat(&c.db, j.id, "autre", 30).await.is_err(), "bail d'un autre worker");
     assert_eq!(repo::recover_expired(&c.db).await.unwrap(), 1);
     let j = repo::get(&c.db, created.job.id).await.unwrap();
@@ -344,14 +360,20 @@ async fn ad_pipeline_produces_a_valid_export() {
     let owner = user(&c.db).await;
     let project: Uuid = sqlx::query_scalar("INSERT INTO projects (owner_id, name) VALUES ($1, 'Projet test') RETURNING id").bind(owner).fetch_one(&c.db).await.unwrap();
     let portrait = dir.path().join("portrait.png");
-    let st = tokio::process::Command::new("ffmpeg")
-        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280", "-frames:v", "1", "-y"])
-        .arg(&portrait)
-        .status()
-        .await
-        .unwrap();
+    let st =
+        tokio::process::Command::new("ffmpeg").args(["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=720x1280", "-frames:v", "1", "-y"]).arg(&portrait).status().await.unwrap();
     assert!(st.success());
-    let na = studio_jobs::assets::NewAsset { owner, project: Some(project), name: "portrait", source: "upload", simulated: false, job: None, retention: "keep", metadata: json!({}), tags: vec![] };
+    let na = studio_jobs::assets::NewAsset {
+        owner,
+        project: Some(project),
+        name: "portrait",
+        source: "upload",
+        simulated: false,
+        job: None,
+        retention: "keep",
+        metadata: json!({}),
+        tags: vec![],
+    };
     let photo = studio_jobs::assets::ingest_file(&c, &portrait, &na).await.unwrap();
     let input = studio_jobs::pipeline::AdPipelineInput {
         avatar_image_asset_id: Some(photo.id),
@@ -392,7 +414,11 @@ async fn ad_pipeline_produces_a_valid_export() {
     assert!(report.audio_codec.is_some());
     assert!(report.duration_ms > 3000);
     // Script affilié : divulgation présente ; sous-titres SRT produits.
-    let (spoken,): (String,) = sqlx::query_as("SELECT hook || ' ' || body || ' ' || cta FROM scripts WHERE id = $1").bind(out["script_id"].as_str().unwrap().parse::<Uuid>().unwrap()).fetch_one(&c.db).await.unwrap();
+    let (spoken,): (String,) = sqlx::query_as("SELECT hook || ' ' || body || ' ' || cta FROM scripts WHERE id = $1")
+        .bind(out["script_id"].as_str().unwrap().parse::<Uuid>().unwrap())
+        .fetch_one(&c.db)
+        .await
+        .unwrap();
     let l = spoken.to_lowercase();
     assert!(l.contains("affili") || l.contains("partenariat") || l.contains("#ad"), "divulgation absente : {spoken}");
     db.drop_db().await;

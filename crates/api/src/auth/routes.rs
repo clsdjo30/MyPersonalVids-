@@ -73,10 +73,11 @@ async fn do_callback(st: &AppState, headers: &HeaderMap, q: CallbackQ, ip: Optio
     }
     let (code, state) = (q.code.ok_or_else(|| ApiError::bad_request("code absent"))?, q.state.ok_or_else(|| ApiError::bad_request("state absent"))?);
     // Usage unique et durée de vie de 10 minutes.
-    let row: Option<(String, String, String)> = sqlx::query_as("DELETE FROM oidc_login_states WHERE state = $1 AND created_at > now() - interval '10 minutes' RETURNING nonce, pkce_verifier, return_to")
-        .bind(&state)
-        .fetch_optional(&st.ctx.db)
-        .await?;
+    let row: Option<(String, String, String)> =
+        sqlx::query_as("DELETE FROM oidc_login_states WHERE state = $1 AND created_at > now() - interval '10 minutes' RETURNING nonce, pkce_verifier, return_to")
+            .bind(&state)
+            .fetch_optional(&st.ctx.db)
+            .await?;
     let (nonce, verifier, return_to) = row.ok_or_else(|| ApiError::new(StatusCode::UNAUTHORIZED, "state_invalid", "état de connexion inconnu ou expiré"))?;
     let tokens = oidc.exchange(&code, &verifier).await.map_err(|e| ApiError::new(StatusCode::UNAUTHORIZED, "exchange_failed", e.to_string()))?;
     let id = oidc.verify(&tokens.id_token, Some(&oidc.cfg.client_id)).await.map_err(|e| ApiError::new(StatusCode::UNAUTHORIZED, "id_token_invalid", e.to_string()))?;
@@ -103,7 +104,8 @@ async fn do_callback(st: &AppState, headers: &HeaderMap, q: CallbackQ, ip: Optio
 
 async fn logout(State(st): State<AppState>, user: AuthUser, headers: HeaderMap) -> ApiResult<Response> {
     let sid = super::cookie_value(&headers, st.cfg.session_cookie()).ok_or_else(ApiError::unauthorized)?;
-    let id_token: Option<(Option<String>,)> = sqlx::query_as("DELETE FROM web_sessions WHERE id_hash = $1 RETURNING id_token").bind(super::hash_session_id(&sid)).fetch_optional(&st.ctx.db).await?;
+    let id_token: Option<(Option<String>,)> =
+        sqlx::query_as("DELETE FROM web_sessions WHERE id_hash = $1 RETURNING id_token").bind(super::hash_session_id(&sid)).fetch_optional(&st.ctx.db).await?;
     audit(&st.ctx.db, Some(user.user_id), "auth.logout", None, "success", user.ip.as_deref(), json!({})).await;
     let logout_url = match (&st.oidc, id_token.and_then(|t| t.0)) {
         (Some(o), t) => o.end_session_url(t.as_deref()).await,
@@ -144,7 +146,8 @@ async fn dev_login(State(st): State<AppState>, ConnectInfo(peer): ConnectInfo<So
         return Err(ApiError::invalid("rôle inconnu"));
     }
     let ip = client_ip(&headers, Some(peer), st.cfg.trust_proxy);
-    let user = upsert_user(&st.ctx.db, &format!("dev:{role}"), Some(&format!("{role}@studio.local")), Some(&format!("Développement ({role})")), std::slice::from_ref(&role), false).await?;
+    let user = upsert_user(&st.ctx.db, &format!("dev:{role}"), Some(&format!("{role}@studio.local")), Some(&format!("Développement ({role})")), std::slice::from_ref(&role), false)
+        .await?;
     let (sid, csrf) = create_session(&st, user, None, None, ip.as_deref()).await?;
     audit(&st.ctx.db, Some(user), "auth.dev_login", None, "success", ip.as_deref(), json!({"role": role})).await;
     let mut resp = Json(json!({"csrf_token": csrf})).into_response();

@@ -21,13 +21,12 @@ pub struct BrandContext {
 
 pub async fn brand_context(ctx: &Ctx, owner: Uuid, project: Option<Uuid>) -> Result<Option<BrandContext>> {
     let Some(p) = project else { return Ok(None) };
-    let r: Option<(String, String, String, String)> = sqlx::query_as(
-        "SELECT b.name, b.tone, b.audience, b.guidelines FROM projects p JOIN brands b ON b.id = p.brand_id WHERE p.id = $1 AND p.owner_id = $2",
-    )
-    .bind(p)
-    .bind(owner)
-    .fetch_optional(&ctx.db)
-    .await?;
+    let r: Option<(String, String, String, String)> =
+        sqlx::query_as("SELECT b.name, b.tone, b.audience, b.guidelines FROM projects p JOIN brands b ON b.id = p.brand_id WHERE p.id = $1 AND p.owner_id = $2")
+            .bind(p)
+            .bind(owner)
+            .fetch_optional(&ctx.db)
+            .await?;
     Ok(r.map(|(name, tone, audience, guidelines)| BrandContext { name, tone, audience, guidelines }))
 }
 
@@ -176,7 +175,8 @@ pub async fn save_script(
     let lineage = lineage.unwrap_or_else(Uuid::new_v4);
     let mut tx = db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1::text))").bind(lineage).execute(&mut *tx).await?;
-    let (next,): (i32,) = sqlx::query_as("SELECT COALESCE(MAX(version), 0) + 1 FROM scripts WHERE lineage_id = $1 AND owner_id = $2").bind(lineage).bind(owner).fetch_one(&mut *tx).await?;
+    let (next,): (i32,) =
+        sqlx::query_as("SELECT COALESCE(MAX(version), 0) + 1 FROM scripts WHERE lineage_id = $1 AND owner_id = $2").bind(lineage).bind(owner).fetch_one(&mut *tx).await?;
     let mut scenes = s.scenes.clone();
     if scenes.is_null() {
         scenes = json!([]);

@@ -126,7 +126,8 @@ async fn enrich(ctx: &Ctx, owner: Uuid, project: Option<Uuid>, kind: JobKind, in
         }
     }
     if let Some(aid) = input.actor_id {
-        let r: Option<(String, String, Option<i64>)> = sqlx::query_as("SELECT identity_prompt, negative_prompt, seed FROM actors WHERE id = $1 AND owner_id = $2").bind(aid).bind(owner).fetch_optional(&ctx.db).await?;
+        let r: Option<(String, String, Option<i64>)> =
+            sqlx::query_as("SELECT identity_prompt, negative_prompt, seed FROM actors WHERE id = $1 AND owner_id = $2").bind(aid).bind(owner).fetch_optional(&ctx.db).await?;
         let (identity, negative, seed) = r.ok_or(ServiceError::NotFound("acteur"))?;
         if matches!(kind, JobKind::ActorImage | JobKind::ImageGenerate | JobKind::ImageToVideo | JobKind::TextToVideo) && !identity.is_empty() {
             g.prompt = Some(match g.prompt.take() {
@@ -174,7 +175,15 @@ pub async fn preview_request(ctx: &Ctx, owner: Uuid, kind: JobKind, input: &JobI
         attempt: 1,
         kind,
         capability: cap,
-        model: ModelSpec { id: Uuid::nil(), provider_id: String::new(), slug: String::new(), version: String::new(), remote_id: String::new(), pricing: studio_domain::money::Pricing::free(), params: Value::Null },
+        model: ModelSpec {
+            id: Uuid::nil(),
+            provider_id: String::new(),
+            slug: String::new(),
+            version: String::new(),
+            remote_id: String::new(),
+            pricing: studio_domain::money::Pricing::free(),
+            params: Value::Null,
+        },
         input: g,
         upload_targets: vec![],
         idempotency_key: String::new(),
@@ -202,9 +211,7 @@ async fn resolve_media(ctx: &Ctx, owner: Uuid, id: Option<Uuid>, dir: &Path, rem
     let url = if remote {
         let u = assets::public_url(ctx, &a.storage_key, Duration::from_secs(6 * 3600)).await?;
         if u.is_none() {
-            return Err(ServiceError::Provider(ProviderError::not_configured(
-                "le fournisseur distant doit lire les médias : configurer un stockage S3 ou PUBLIC_BASE_URL",
-            )));
+            return Err(ServiceError::Provider(ProviderError::not_configured("le fournisseur distant doit lire les médias : configurer un stockage S3 ou PUBLIC_BASE_URL")));
         }
         u
     } else {
@@ -222,11 +229,28 @@ pub async fn build_request(ctx: &Ctx, job: &JobRow, model: &catalog::ModelRow, p
     g.image = resolve_media(ctx, job.owner_id, input.image_asset_id, dir, remote).await?;
     g.audio = resolve_media(ctx, job.owner_id, input.audio_asset_id, dir, remote).await?;
     g.video = resolve_media(ctx, job.owner_id, input.video_asset_id, dir, remote).await?;
+    // Workers RunPod sans état (clonage « zero-shot ») : l'échantillon consenti de la voix est
+    // transmis comme référence audio à chaque synthèse.
+    if matches!(kind, JobKind::Tts)
+        && g.audio.is_none()
+        && provider.kind() == ProviderKind::Runpod
+        && let Some(vr) = input.voice_ref
+    {
+        let s: Option<(Option<Uuid>,)> = sqlx::query_as("SELECT sample_asset_id FROM voices WHERE id = $1 AND owner_id = $2 AND consent_status = 'granted'")
+            .bind(vr)
+            .bind(job.owner_id)
+            .fetch_optional(&ctx.db)
+            .await?;
+        if let Some((Some(sample),)) = s {
+            g.audio = resolve_media(ctx, job.owner_id, Some(sample), dir, remote).await?;
+        }
+    }
     let mut refs = input.reference_asset_ids.clone();
     if let Some(aid) = input.actor_id
         && refs.is_empty()
     {
-        let rows: Vec<(Uuid,)> = sqlx::query_as("SELECT asset_id FROM actor_references WHERE actor_id = $1 ORDER BY is_primary DESC, created_at LIMIT 4").bind(aid).fetch_all(&ctx.db).await?;
+        let rows: Vec<(Uuid,)> =
+            sqlx::query_as("SELECT asset_id FROM actor_references WHERE actor_id = $1 ORDER BY is_primary DESC, created_at LIMIT 4").bind(aid).fetch_all(&ctx.db).await?;
         refs = rows.into_iter().map(|r| r.0).collect();
         if g.image.is_none()
             && matches!(kind, JobKind::TalkingAvatar | JobKind::LipSync | JobKind::ImageToVideo)
@@ -407,7 +431,16 @@ async fn attempt(ctx: &Ctx, job: &JobRow, model: &catalog::ModelRow, provider: &
             finish_attempt(ctx, attempt_id, "canceled", None, None).await?;
             if job.provider_job_id.is_some() || resuming {
                 let est = provider.estimate(&req);
-                record_cost(ctx, job, attempt_id, model, &CostReport { amount: est, confirmed: false, gpu_ms: None }, constraints, "annulé après soumission : coût éventuel à confirmer").await?;
+                record_cost(
+                    ctx,
+                    job,
+                    attempt_id,
+                    model,
+                    &CostReport { amount: est, confirmed: false, gpu_ms: None },
+                    constraints,
+                    "annulé après soumission : coût éventuel à confirmer",
+                )
+                .await?;
             }
             let j = repo::get(&ctx.db, job.id).await?;
             repo::finish(&ctx.db, &j, JobStatus::Canceled, None, Some(json!({"message": "annulé"}))).await?;
@@ -439,7 +472,15 @@ async fn attempt(ctx: &Ctx, job: &JobRow, model: &catalog::ModelRow, provider: &
 }
 
 /// Soumission puis suivi. `Ok(None)` = annulé.
-async fn drive(ctx: &Ctx, job: &JobRow, model: &catalog::ModelRow, provider: &Arc<dyn Provider>, req: &GenRequest, exec: &Exec, resuming: bool) -> std::result::Result<Option<ProviderOutput>, ProviderError> {
+async fn drive(
+    ctx: &Ctx,
+    job: &JobRow,
+    model: &catalog::ModelRow,
+    provider: &Arc<dyn Provider>,
+    req: &GenRequest,
+    exec: &Exec,
+    resuming: bool,
+) -> std::result::Result<Option<ProviderOutput>, ProviderError> {
     let to_pe = |e: ServiceError| ProviderError::internal(e.to_string());
     let pid = if resuming {
         let id = job.provider_job_id.clone().unwrap_or_default();
@@ -454,7 +495,13 @@ async fn drive(ctx: &Ctx, job: &JobRow, model: &catalog::ModelRow, provider: &Ar
             Submitted::Completed(out) => return Ok(Some(out)),
             Submitted::Pending { provider_job_id } => {
                 repo::set_provider_job(&ctx.db, job.id, model.id, Some(&provider_job_id)).await.map_err(to_pe)?;
-                sqlx::query("UPDATE job_attempts SET provider_job_id = $3 WHERE job_id = $1 AND attempt_no = $2").bind(job.id).bind(req.attempt as i32).bind(&provider_job_id).execute(&ctx.db).await.map_err(|e| ProviderError::internal(e.to_string()))?;
+                sqlx::query("UPDATE job_attempts SET provider_job_id = $3 WHERE job_id = $1 AND attempt_no = $2")
+                    .bind(job.id)
+                    .bind(req.attempt as i32)
+                    .bind(&provider_job_id)
+                    .execute(&ctx.db)
+                    .await
+                    .map_err(|e| ProviderError::internal(e.to_string()))?;
                 provider_job_id
             }
         }
@@ -626,7 +673,8 @@ async fn post_process(ctx: &Ctx, job: &JobRow, req: &GenRequest, out: &ProviderO
             res["text"] = json!(out.text);
             res["segments"] = serde_json::to_value(&out.segments)?;
             if !out.segments.is_empty() {
-                let cues: Vec<studio_domain::timeline::Cue> = out.segments.iter().map(|s| studio_domain::timeline::Cue { start_ms: s.start_ms, end_ms: s.end_ms, text: s.text.clone() }).collect();
+                let cues: Vec<studio_domain::timeline::Cue> =
+                    out.segments.iter().map(|s| studio_domain::timeline::Cue { start_ms: s.start_ms, end_ms: s.end_ms, text: s.text.clone() }).collect();
                 let srt = studio_domain::timeline::to_srt(&cues);
                 let a = assets::ingest_text(
                     ctx,
@@ -634,7 +682,17 @@ async fn post_process(ctx: &Ctx, job: &JobRow, req: &GenRequest, out: &ProviderO
                     "srt",
                     "application/x-subrip",
                     "subtitle",
-                    &NewAsset { owner: job.owner_id, project: job.project_id, name: "Sous-titres.srt", source: "generated", simulated: false, job: Some(job.id), retention: "keep", metadata: json!({}), tags: vec!["subtitles".into()] },
+                    &NewAsset {
+                        owner: job.owner_id,
+                        project: job.project_id,
+                        name: "Sous-titres.srt",
+                        source: "generated",
+                        simulated: false,
+                        job: Some(job.id),
+                        retention: "keep",
+                        metadata: json!({}),
+                        tags: vec!["subtitles".into()],
+                    },
                 )
                 .await?;
                 res["subtitle_asset_id"] = json!(a.id);

@@ -39,7 +39,12 @@ impl LocalProvider {
                 }
                 let speed = (165.0 * req.input.speed.unwrap_or(1.0).clamp(0.5, 2.0)).round() as i32;
                 let bin = std::env::var("ESPEAK_BIN").unwrap_or_else(|_| "espeak-ng".into());
-                media::run(&bin, &[s("-v"), voice, s("-s"), s(speed), s("-f"), txt.to_string_lossy().into_owned(), s("-w"), wav.to_string_lossy().into_owned()], std::time::Duration::from_secs(120)).await?;
+                media::run(
+                    &bin,
+                    &[s("-v"), voice, s("-s"), s(speed), s("-f"), txt.to_string_lossy().into_owned(), s("-w"), wav.to_string_lossy().into_owned()],
+                    std::time::Duration::from_secs(120),
+                )
+                .await?;
                 let d = media::probe_duration_ms(&wav).await?;
                 out.usage = Some(studio_domain::money::Usage { characters: text.chars().count() as u64, output_seconds: d as f64 / 1000.0, requests: 1, ..Default::default() });
                 out.artifacts.push(Artifact { kind: ArtifactKind::Audio, mime: "audio/wav".into(), data: ArtifactData::File(wav), name: Some("speech.wav".into()) });
@@ -218,7 +223,15 @@ mod tests {
             attempt: 1,
             kind: JobKind::ScriptGenerate,
             capability: cap,
-            model: ModelSpec { id: Uuid::new_v4(), provider_id: "ollama".into(), slug: "llama".into(), version: "".into(), remote_id: "llama3.2:3b".into(), pricing: Pricing::free(), params: Value::Null },
+            model: ModelSpec {
+                id: Uuid::new_v4(),
+                provider_id: "ollama".into(),
+                slug: "llama".into(),
+                version: "".into(),
+                remote_id: "llama3.2:3b".into(),
+                pricing: Pricing::free(),
+                params: Value::Null,
+            },
             input,
             upload_targets: vec![],
             idempotency_key: "k".into(),
@@ -230,7 +243,10 @@ mod tests {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/api/chat"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"message": {"role": "assistant", "content": "Voici : {\"hook\": \"Salut\"}"}, "eval_count": 10, "prompt_eval_count": 5})))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"message": {"role": "assistant", "content": "Voici : {\"hook\": \"Salut\"}"}, "eval_count": 10, "prompt_eval_count": 5})),
+            )
             .mount(&server)
             .await;
         let p = OllamaProvider::new(Some(server.uri()));

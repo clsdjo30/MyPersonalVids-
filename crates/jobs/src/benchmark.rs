@@ -220,7 +220,11 @@ pub async fn run(ctx: &Ctx, job: JobRow) -> Result<()> {
                     JobStatus::Succeeded => collect(ctx, &job, r, &child, grid, judge).await?,
                     JobStatus::Failed | JobStatus::Canceled => {
                         let cost = job_cost(ctx, jid).await?;
-                        sqlx::query("UPDATE benchmark_runs SET status = 'failed', cost_micros = $2, blocking_flags = ARRAY['technical_failure'], final_score = 0 WHERE id = $1").bind(r.id).bind(cost).execute(&ctx.db).await?;
+                        sqlx::query("UPDATE benchmark_runs SET status = 'failed', cost_micros = $2, blocking_flags = ARRAY['technical_failure'], final_score = 0 WHERE id = $1")
+                            .bind(r.id)
+                            .bind(cost)
+                            .execute(&ctx.db)
+                            .await?;
                     }
                     _ => in_flight += 1,
                 }
@@ -275,12 +279,22 @@ pub async fn run(ctx: &Ctx, job: JobRow) -> Result<()> {
 }
 
 async fn job_cost(ctx: &Ctx, job: Uuid) -> Result<i64> {
-    let (c,): (i64,) = sqlx::query_as("SELECT COALESCE(SUM(reference_micros),0)::bigint FROM cost_ledger WHERE job_id = $1 AND entry_type IN ('actual','pending_confirmation','adjustment')").bind(job).fetch_one(&ctx.db).await?;
+    let (c,): (i64,) =
+        sqlx::query_as("SELECT COALESCE(SUM(reference_micros),0)::bigint FROM cost_ledger WHERE job_id = $1 AND entry_type IN ('actual','pending_confirmation','adjustment')")
+            .bind(job)
+            .fetch_one(&ctx.db)
+            .await?;
     Ok(c)
 }
 
 /// Contrôles techniques automatiques → notes partielles.
-async fn technical_scores(ctx: &Ctx, owner: Uuid, asset: Option<Uuid>, grid: Grid, expected: &Value) -> Result<(BTreeMap<String, f64>, Vec<String>, Option<std::path::PathBuf>, Option<tempfile::TempDir>)> {
+async fn technical_scores(
+    ctx: &Ctx,
+    owner: Uuid,
+    asset: Option<Uuid>,
+    grid: Grid,
+    expected: &Value,
+) -> Result<(BTreeMap<String, f64>, Vec<String>, Option<std::path::PathBuf>, Option<tempfile::TempDir>)> {
     let mut m = BTreeMap::new();
     let mut flags = Vec::new();
     let Some(aid) = asset else {
@@ -337,7 +351,22 @@ async fn collect(ctx: &Ctx, parent: &JobRow, r: &RunRow, child: &JobRow, grid: G
             for (i, pct) in [25u64, 50, 75].into_iter().enumerate() {
                 let kf = path.with_file_name(format!("kf{i}.jpg"));
                 if studio_render::thumbnail(path, &kf, dur * pct / 100).await.is_ok()
-                    && let Ok(row) = assets::ingest_file(ctx, &kf, &NewAsset { owner: parent.owner_id, project: None, name: &format!("{} image clé {i}", r.blind_label), source: "render", simulated: false, job: Some(child.id), retention: "intermediate", metadata: json!({}), tags: vec!["benchmark".into()] }).await
+                    && let Ok(row) = assets::ingest_file(
+                        ctx,
+                        &kf,
+                        &NewAsset {
+                            owner: parent.owner_id,
+                            project: None,
+                            name: &format!("{} image clé {i}", r.blind_label),
+                            source: "render",
+                            simulated: false,
+                            job: Some(child.id),
+                            retention: "intermediate",
+                            metadata: json!({}),
+                            tags: vec!["benchmark".into()],
+                        },
+                    )
+                    .await
                 {
                     keyframes.push(row.id);
                 }
@@ -353,7 +382,11 @@ Réponds en JSON {{\"criteria\": {{critère: note}}, \"flags\": [..], \"comment\
             child.input.get("prompt").and_then(Value::as_str).or(child.input.get("text").and_then(Value::as_str)).unwrap_or("non précisée"),
             criteria.join(", ")
         );
-        let mut nj = NewJob::new(parent.owner_id, JobKind::QualityJudge, json!({"prompt": prompt, "json_output": true, "reference_asset_ids": keyframes, "extra": {"task": "judge", "criteria": criteria}}));
+        let mut nj = NewJob::new(
+            parent.owner_id,
+            JobKind::QualityJudge,
+            json!({"prompt": prompt, "json_output": true, "reference_asset_ids": keyframes, "extra": {"task": "judge", "criteria": criteria}}),
+        );
         nj.parent = Some(parent.id);
         nj.mode = SelectionMode::Manual;
         nj.model_id = Some(jm);
@@ -392,7 +425,12 @@ async fn finish_judging(ctx: &Ctx, r: &RunRow, judge_job: &JobRow, grid: Grid) -
         auto["judge_error"] = judge_job.error.clone().unwrap_or(Value::Null);
     }
     auto["judge_cost"] = json!(job_cost(ctx, judge_job.id).await?);
-    sqlx::query("UPDATE benchmark_runs SET status = 'awaiting_human', auto_scores = $2, blocking_flags = $3 WHERE id = $1").bind(r.id).bind(&auto).bind(&flags).execute(&ctx.db).await?;
+    sqlx::query("UPDATE benchmark_runs SET status = 'awaiting_human', auto_scores = $2, blocking_flags = $3 WHERE id = $1")
+        .bind(r.id)
+        .bind(&auto)
+        .bind(&flags)
+        .execute(&ctx.db)
+        .await?;
     rescore(ctx, r.id, grid).await
 }
 
@@ -468,7 +506,12 @@ async fn summarize(ctx: &Ctx, b: &BenchmarkRow, all: &[RunRow], grid: Grid) -> R
         if human_scored > 0
             && let Some(mean) = agg.mean_score
         {
-            sqlx::query("UPDATE models SET quality_score = $2, quality_samples = GREATEST(quality_samples, $3), updated_at = now() WHERE id = $1").bind(m).bind(mean).bind(human_scored).execute(&ctx.db).await?;
+            sqlx::query("UPDATE models SET quality_score = $2, quality_samples = GREATEST(quality_samples, $3), updated_at = now() WHERE id = $1")
+                .bind(m)
+                .bind(mean)
+                .bind(human_scored)
+                .execute(&ctx.db)
+                .await?;
         }
         per_model.push(json!({"model_id": m, "model": model.name, "provider": model.provider_id, "aggregate": agg, "human_scored": human_scored}));
     }

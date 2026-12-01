@@ -73,7 +73,10 @@ impl Provider for ReplicateProvider {
             return Err(ProviderError::not_configured("remote_id Replicate invalide"));
         }
         let body = json!({ "input": Value::Object(common::generic_input(req)) });
-        let v = http::send_json(self.client.post(format!("{}/models/{owner}/{name}/predictions", self.base)).header("authorization", self.auth()?).header("Cancel-After", "30m").json(&body)).await?;
+        let v = http::send_json(
+            self.client.post(format!("{}/models/{owner}/{name}/predictions", self.base)).header("authorization", self.auth()?).header("Cancel-After", "30m").json(&body),
+        )
+        .await?;
         let id = v["id"].as_str().ok_or_else(|| ProviderError::bad_response("prédiction sans id"))?;
         Ok(Submitted::Pending { provider_job_id: id.to_owned() })
     }
@@ -132,7 +135,6 @@ impl Provider for ReplicateProvider {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,10 +147,17 @@ mod tests {
     #[tokio::test]
     async fn prediction_flow() {
         let s = MockServer::start().await;
-        Mock::given(method("POST")).and(path("/models/black-forest-labs/flux-schnell/predictions")).respond_with(ResponseTemplate::new(201).set_body_json(json!({"id": "abc123", "status": "starting"}))).mount(&s).await;
+        Mock::given(method("POST"))
+            .and(path("/models/black-forest-labs/flux-schnell/predictions"))
+            .respond_with(ResponseTemplate::new(201).set_body_json(json!({"id": "abc123", "status": "starting"})))
+            .mount(&s)
+            .await;
         Mock::given(method("GET"))
             .and(path("/predictions/abc123"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id": "abc123", "status": "succeeded", "output": ["https://replicate.delivery/x/out.webp"], "metrics": {"predict_time": 1.25}})))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"id": "abc123", "status": "succeeded", "output": ["https://replicate.delivery/x/out.webp"], "metrics": {"predict_time": 1.25}})),
+            )
             .mount(&s)
             .await;
         let p = ReplicateProvider::new(Some(s.uri()), Some("r8_x".into()));
@@ -157,7 +166,15 @@ mod tests {
             attempt: 1,
             kind: JobKind::ImageGenerate,
             capability: Capability::ImageGeneration,
-            model: ModelSpec { id: Uuid::new_v4(), provider_id: "replicate".into(), slug: "flux-schnell".into(), version: "".into(), remote_id: "black-forest-labs/flux-schnell".into(), pricing: Pricing::free(), params: Value::Null },
+            model: ModelSpec {
+                id: Uuid::new_v4(),
+                provider_id: "replicate".into(),
+                slug: "flux-schnell".into(),
+                version: "".into(),
+                remote_id: "black-forest-labs/flux-schnell".into(),
+                pricing: Pricing::free(),
+                params: Value::Null,
+            },
             input: GenInput { prompt: Some("portrait".into()), ..Default::default() },
             upload_targets: vec![],
             idempotency_key: "k".into(),

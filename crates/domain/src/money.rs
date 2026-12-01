@@ -102,14 +102,7 @@ pub struct Usage {
 
 impl Pricing {
     pub fn free() -> Self {
-        Self {
-            unit: PriceUnit::Free,
-            price_micros: 0,
-            currency: default_currency(),
-            min_charge_micros: 0,
-            gpu_seconds_per_output_second: None,
-            cold_start_seconds: None,
-        }
+        Self { unit: PriceUnit::Free, price_micros: 0, currency: default_currency(), min_charge_micros: 0, gpu_seconds_per_output_second: None, cold_start_seconds: None }
     }
 
     /// Estimation prudente (arrondi supérieur) d'un usage.
@@ -123,11 +116,7 @@ impl Pricing {
             PriceUnit::MegaToken => p * (usage.tokens as f64 / 1_000_000.0),
             PriceUnit::Image => p * usage.images.max(1) as f64,
             PriceUnit::GpuSecond => {
-                let gpu = if usage.gpu_seconds > 0.0 {
-                    usage.gpu_seconds
-                } else {
-                    usage.output_seconds * self.gpu_seconds_per_output_second.unwrap_or(10.0)
-                };
+                let gpu = if usage.gpu_seconds > 0.0 { usage.gpu_seconds } else { usage.output_seconds * self.gpu_seconds_per_output_second.unwrap_or(10.0) };
                 p * (gpu + self.cold_start_seconds.unwrap_or(0.0))
             }
         };
@@ -178,13 +167,7 @@ mod tests {
     #[test]
     fn gpu_second_estimate_includes_cold_start() {
         // A40 1,22 $/h = 338,89 µ$/s
-        let p = Pricing {
-            unit: PriceUnit::GpuSecond,
-            price_micros: 339,
-            gpu_seconds_per_output_second: Some(6.0),
-            cold_start_seconds: Some(30.0),
-            ..Pricing::free()
-        };
+        let p = Pricing { unit: PriceUnit::GpuSecond, price_micros: 339, gpu_seconds_per_output_second: Some(6.0), cold_start_seconds: Some(30.0), ..Pricing::free() };
         let u = Usage { output_seconds: 20.0, ..Default::default() };
         // (20*6 + 30) * 339 = 50 850
         assert_eq!(p.estimate(&u).micros, 50_850);

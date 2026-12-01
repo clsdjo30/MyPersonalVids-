@@ -74,7 +74,10 @@ impl ElevenLabsProvider {
                 let sample = i.audio.as_ref().and_then(|a| a.local_path.clone()).ok_or_else(|| ProviderError::invalid("échantillon vocal requis"))?;
                 let name = i.extra.get("voice_name").and_then(Value::as_str).unwrap_or("Voix studio").to_owned();
                 let data = tokio::fs::read(&sample).await.map_err(|e| ProviderError::internal(e.to_string()))?;
-                let part = reqwest::multipart::Part::bytes(data).file_name("sample.mp3").mime_str(i.audio.as_ref().and_then(|a| a.mime.clone()).as_deref().unwrap_or("audio/mpeg")).map_err(|e| ProviderError::internal(e.to_string()))?;
+                let part = reqwest::multipart::Part::bytes(data)
+                    .file_name("sample.mp3")
+                    .mime_str(i.audio.as_ref().and_then(|a| a.mime.clone()).as_deref().unwrap_or("audio/mpeg"))
+                    .map_err(|e| ProviderError::internal(e.to_string()))?;
                 let form = reqwest::multipart::Form::new().text("name", name).text("remove_background_noise", "true").part("files", part);
                 let v = http::send_json(self.client.post(format!("{}/v1/voices/add", self.base)).header("xi-api-key", self.key()?).multipart(form)).await?;
                 let voice_id = v["voice_id"].as_str().ok_or_else(|| ProviderError::bad_response("voice_id absent"))?;
@@ -149,7 +152,15 @@ mod tests {
             attempt: 1,
             kind: JobKind::Tts,
             capability: Capability::TextToSpeech,
-            model: ModelSpec { id: Uuid::new_v4(), provider_id: "elevenlabs".into(), slug: "multilingual-v2".into(), version: "".into(), remote_id: "eleven_multilingual_v2".into(), pricing: Pricing { unit: PriceUnit::KiloCharacter, price_micros: 300_000, ..Pricing::free() }, params: Value::Null },
+            model: ModelSpec {
+                id: Uuid::new_v4(),
+                provider_id: "elevenlabs".into(),
+                slug: "multilingual-v2".into(),
+                version: "".into(),
+                remote_id: "eleven_multilingual_v2".into(),
+                pricing: Pricing { unit: PriceUnit::KiloCharacter, price_micros: 300_000, ..Pricing::free() },
+                params: Value::Null,
+            },
             input: GenInput { text: Some("Bonjour".repeat(100)), voice_id: Some("abc123".into()), speed: Some(0.75), ..Default::default() },
             upload_targets: vec![],
             idempotency_key: "k".into(),

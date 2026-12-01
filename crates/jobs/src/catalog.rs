@@ -62,7 +62,15 @@ impl ModelRow {
         serde_json::from_value(self.pricing.clone()).unwrap_or_else(|_| Pricing::free())
     }
     pub fn spec(&self) -> ModelSpec {
-        ModelSpec { id: self.id, provider_id: self.provider_id.clone(), slug: self.slug.clone(), version: self.version.clone(), remote_id: self.remote_id.clone(), pricing: self.pricing(), params: self.params.clone() }
+        ModelSpec {
+            id: self.id,
+            provider_id: self.provider_id.clone(),
+            slug: self.slug.clone(),
+            version: self.version.clone(),
+            remote_id: self.remote_id.clone(),
+            pricing: self.pricing(),
+            params: self.params.clone(),
+        }
     }
     pub fn has(&self, c: Capability) -> bool {
         self.capabilities.iter().any(|x| x == c.as_str())
@@ -70,7 +78,11 @@ impl ModelRow {
 }
 
 pub async fn providers(db: &sqlx::PgPool) -> Result<Vec<ProviderRow>> {
-    Ok(sqlx::query_as::<_, ProviderRow>("SELECT id, name, kind, enabled, maturity, validated_at, validation_note, config, secret_env, monthly_cap_micros, currency FROM providers ORDER BY kind, id").fetch_all(db).await?)
+    Ok(sqlx::query_as::<_, ProviderRow>(
+        "SELECT id, name, kind, enabled, maturity, validated_at, validation_note, config, secret_env, monthly_cap_micros, currency FROM providers ORDER BY kind, id",
+    )
+    .fetch_all(db)
+    .await?)
 }
 
 const MODEL_COLS: &str = "id, provider_id, slug, name, version, remote_id, capabilities, input_formats, output_formats, languages, license, commercial_use, pricing, pricing_overridden, gpu, params, enabled, trusted, availability, avg_latency_ms, success_rate, quality_score, quality_samples, total_runs, failed_runs, notes, updated_at";
@@ -282,7 +294,11 @@ pub async fn import(db: &sqlx::PgPool, file: &CatalogFile) -> Result<(usize, usi
         }
     }
     for fx in &file.fx_rates {
-        sqlx::query("INSERT INTO fx_rates (currency, to_reference) VALUES ($1, $2) ON CONFLICT (currency) DO NOTHING").bind(fx.currency.to_uppercase()).bind(fx.to_reference).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO fx_rates (currency, to_reference) VALUES ($1, $2) ON CONFLICT (currency) DO NOTHING")
+            .bind(fx.currency.to_uppercase())
+            .bind(fx.to_reference)
+            .execute(&mut *tx)
+            .await?;
     }
     tx.commit().await?;
     Ok((file.providers.len(), nm))

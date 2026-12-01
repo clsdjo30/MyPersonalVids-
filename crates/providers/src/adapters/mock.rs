@@ -106,7 +106,8 @@ impl MockProvider {
     }
 
     async fn speech(&self, req: &GenRequest, dir: &std::path::Path) -> Result<(Artifact, u64), ProviderError> {
-        let text = req.input.text.as_deref().or(req.input.prompt.as_deref()).filter(|t| !t.trim().is_empty()).ok_or_else(|| ProviderError::invalid("texte à synthétiser manquant"))?;
+        let text =
+            req.input.text.as_deref().or(req.input.prompt.as_deref()).filter(|t| !t.trim().is_empty()).ok_or_else(|| ProviderError::invalid("texte à synthétiser manquant"))?;
         let out = dir.join("speech.wav");
         let espeak = std::env::var("ESPEAK_BIN").unwrap_or_else(|_| "espeak-ng".into());
         let speed = (175.0 * req.input.speed.unwrap_or(1.0)).round() as i32;
@@ -249,7 +250,12 @@ impl MockProvider {
             _ => json!({ "text": format!("Contenu simulé pour : {}", req.input.prompt.as_deref().unwrap_or("")) }),
         };
         let text = serde_json::to_string(&json).unwrap_or_default();
-        ProviderOutput { text: Some(text.clone()), json: Some(json), usage: Some(studio_domain::money::Usage { requests: 1, tokens: text.len() as u64 / 3, ..Default::default() }), ..Default::default() }
+        ProviderOutput {
+            text: Some(text.clone()),
+            json: Some(json),
+            usage: Some(studio_domain::money::Usage { requests: 1, tokens: text.len() as u64 / 3, ..Default::default() }),
+            ..Default::default()
+        }
     }
 
     async fn produce(&self, req: &GenRequest) -> Result<ProviderOutput, ProviderError> {
@@ -270,7 +276,12 @@ impl MockProvider {
             }
             Capability::TextToSpeech => {
                 let (a, d) = self.speech(req, &dir).await?;
-                out.usage = Some(studio_domain::money::Usage { characters: req.input.text.as_deref().map(|t| t.chars().count() as u64).unwrap_or(0), output_seconds: d as f64 / 1000.0, requests: 1, ..Default::default() });
+                out.usage = Some(studio_domain::money::Usage {
+                    characters: req.input.text.as_deref().map(|t| t.chars().count() as u64).unwrap_or(0),
+                    output_seconds: d as f64 / 1000.0,
+                    requests: 1,
+                    ..Default::default()
+                });
                 out.artifacts.push(a);
             }
             Capability::VoiceClone => {
@@ -311,24 +322,21 @@ impl MockProvider {
                     None => 5000,
                 };
                 let text = req.input.text.clone().unwrap_or_else(|| "Transcription simulée.".into());
-                out.segments = studio_domain::timeline::auto_cues(&text, 0, dur, 42)
-                    .into_iter()
-                    .map(|c| Segment { start_ms: c.start_ms, end_ms: c.end_ms, text: c.text })
-                    .collect();
+                out.segments =
+                    studio_domain::timeline::auto_cues(&text, 0, dur, 42).into_iter().map(|c| Segment { start_ms: c.start_ms, end_ms: c.end_ms, text: c.text }).collect();
                 out.text = Some(text);
             }
             Capability::Upscale | Capability::BackgroundRemoval => {
-                let src = req
-                    .input
-                    .image
-                    .as_ref()
-                    .or(req.input.video.as_ref())
-                    .and_then(|m| m.local_path.clone())
-                    .ok_or_else(|| ProviderError::invalid("média source requis"))?;
+                let src = req.input.image.as_ref().or(req.input.video.as_ref()).and_then(|m| m.local_path.clone()).ok_or_else(|| ProviderError::invalid("média source requis"))?;
                 let is_video = req.input.video.is_some();
                 let (vf, name, mime, kind) = if req.capability == Capability::Upscale {
                     let k = req.input.scale.unwrap_or(2).clamp(2, 4);
-                    (format!("scale=iw*{k}:ih*{k}:flags=lanczos"), if is_video { "upscaled.mp4" } else { "upscaled.png" }, if is_video { "video/mp4" } else { "image/png" }, if is_video { ArtifactKind::Video } else { ArtifactKind::Image })
+                    (
+                        format!("scale=iw*{k}:ih*{k}:flags=lanczos"),
+                        if is_video { "upscaled.mp4" } else { "upscaled.png" },
+                        if is_video { "video/mp4" } else { "image/png" },
+                        if is_video { ArtifactKind::Video } else { ArtifactKind::Image },
+                    )
                 } else {
                     (s("format=rgba,colorkey=0x00FF00:0.3:0.1"), "cutout.png", "image/png", ArtifactKind::Image)
                 };
@@ -346,12 +354,19 @@ impl MockProvider {
             Capability::Music | Capability::SoundEffects => {
                 let secs = req.input.duration_s.unwrap_or(if req.capability == Capability::Music { 20.0 } else { 2.0 }).clamp(0.5, 300.0);
                 let dest = dir.join("audio.mp3");
-                let src = if req.capability == Capability::Music {
-                    format!("sine=frequency=261.63:duration={secs}")
-                } else {
-                    format!("anoisesrc=d={secs}:c=pink:a=0.3")
-                };
-                media::ffmpeg(vec![s("-f"), s("lavfi"), s("-i"), src, s("-af"), format!("afade=t=out:st={}:d=0.5,volume=0.4", (secs - 0.5).max(0.0)), s("-c:a"), s("libmp3lame"), dest.to_string_lossy().into_owned()]).await?;
+                let src = if req.capability == Capability::Music { format!("sine=frequency=261.63:duration={secs}") } else { format!("anoisesrc=d={secs}:c=pink:a=0.3") };
+                media::ffmpeg(vec![
+                    s("-f"),
+                    s("lavfi"),
+                    s("-i"),
+                    src,
+                    s("-af"),
+                    format!("afade=t=out:st={}:d=0.5,volume=0.4", (secs - 0.5).max(0.0)),
+                    s("-c:a"),
+                    s("libmp3lame"),
+                    dest.to_string_lossy().into_owned(),
+                ])
+                .await?;
                 out.artifacts.push(Artifact { kind: ArtifactKind::Audio, mime: "audio/mpeg".into(), data: ArtifactData::File(dest), name: Some("audio.mp3".into()) });
             }
         }
@@ -416,7 +431,15 @@ mod tests {
             attempt: 1,
             kind: JobKind::Tts,
             capability: cap,
-            model: ModelSpec { id: Uuid::new_v4(), provider_id: "mock".into(), slug: "mock-any".into(), version: "1".into(), remote_id: "mock".into(), pricing: Pricing::free(), params: Value::Null },
+            model: ModelSpec {
+                id: Uuid::new_v4(),
+                provider_id: "mock".into(),
+                slug: "mock-any".into(),
+                version: "1".into(),
+                remote_id: "mock".into(),
+                pricing: Pricing::free(),
+                params: Value::Null,
+            },
             input,
             upload_targets: vec![],
             idempotency_key: "k".into(),

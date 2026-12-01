@@ -195,7 +195,13 @@ mod tests {
                 pricing: Pricing { unit: PriceUnit::OutputSecond, price_micros: 70_000, ..Pricing::free() },
                 params: json!({"field_map": {"image_url": "start_image_url"}, "drop_fields": ["aspect_ratio"]}),
             },
-            input: GenInput { prompt: Some("danse".into()), duration_s: Some(5.0), aspect: Some("9:16".into()), image: Some(MediaRef { url: Some("https://s3/i.png".into()), ..Default::default() }), ..Default::default() },
+            input: GenInput {
+                prompt: Some("danse".into()),
+                duration_s: Some(5.0),
+                aspect: Some("9:16".into()),
+                image: Some(MediaRef { url: Some("https://s3/i.png".into()), ..Default::default() }),
+                ..Default::default()
+            },
             upload_targets: vec![],
             idempotency_key: "k".into(),
         };
@@ -211,7 +217,11 @@ mod tests {
     #[tokio::test]
     async fn completed_with_error_and_foreign_host() {
         let s = MockServer::start().await;
-        Mock::given(method("GET")).and(path("/x/requests/r/status")).respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": "COMPLETED", "error": "nsfw", "error_type": "content_policy_violation"}))).mount(&s).await;
+        Mock::given(method("GET"))
+            .and(path("/x/requests/r/status"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": "COMPLETED", "error": "nsfw", "error_type": "content_policy_violation"})))
+            .mount(&s)
+            .await;
         let p = FalProvider::new(Some(s.uri()), Some("k".into()));
         let id = json!({"status_url": format!("{}/x/requests/r/status", s.uri()), "response_url": format!("{}/x/requests/r", s.uri()), "cancel_url": format!("{}/x/requests/r/cancel", s.uri())}).to_string();
         let r = GenRequest {
@@ -219,7 +229,15 @@ mod tests {
             attempt: 1,
             kind: JobKind::ImageGenerate,
             capability: Capability::ImageGeneration,
-            model: ModelSpec { id: Uuid::new_v4(), provider_id: "fal".into(), slug: "x".into(), version: "".into(), remote_id: "x".into(), pricing: Pricing::free(), params: Value::Null },
+            model: ModelSpec {
+                id: Uuid::new_v4(),
+                provider_id: "fal".into(),
+                slug: "x".into(),
+                version: "".into(),
+                remote_id: "x".into(),
+                pricing: Pricing::free(),
+                params: Value::Null,
+            },
             input: GenInput::default(),
             upload_targets: vec![],
             idempotency_key: "k".into(),

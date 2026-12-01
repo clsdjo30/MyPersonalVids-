@@ -81,7 +81,22 @@ async fn execute(ctx: &Ctx, job: &JobRow) -> Result<Value> {
         let ap = assets::fetch_local(ctx, &a, work.path()).await?;
         let out = work.path().join("dub.mp4");
         studio_render::replace_audio(&vp, &ap, &out).await?;
-        let row = assets::ingest_file(ctx, &out, &NewAsset { owner: job.owner_id, project: job.project_id, name: &format!("{} (doublage)", v.name), source: "render", simulated: v.maturity == "simulated" || a.maturity == "simulated", job: Some(job.id), retention: &retention, metadata: json!({"operation": "dub"}), tags: vec!["dub".into()] }).await?;
+        let row = assets::ingest_file(
+            ctx,
+            &out,
+            &NewAsset {
+                owner: job.owner_id,
+                project: job.project_id,
+                name: &format!("{} (doublage)", v.name),
+                source: "render",
+                simulated: v.maturity == "simulated" || a.maturity == "simulated",
+                job: Some(job.id),
+                retention: &retention,
+                metadata: json!({"operation": "dub"}),
+                tags: vec!["dub".into()],
+            },
+        )
+        .await?;
         return Ok(json!({"asset_ids": [row.id], "primary_asset_id": row.id}));
     }
 
@@ -122,18 +137,66 @@ async fn execute(ctx: &Ctx, job: &JobRow) -> Result<Value> {
         return Err(ServiceError::Internal(format!("export non conforme : {}", issues.join(" ; "))));
     }
     let name = input.name.clone().unwrap_or_else(|| format!("Export {}x{}", tl.width, tl.height));
-    let row = assets::ingest_file(ctx, &out, &NewAsset { owner: job.owner_id, project: job.project_id, name: &format!("{name}.mp4"), source: "render", simulated, job: Some(job.id), retention: &retention, metadata: json!({"probe": probe}), tags: vec!["export".into()] }).await?;
+    let row = assets::ingest_file(
+        ctx,
+        &out,
+        &NewAsset {
+            owner: job.owner_id,
+            project: job.project_id,
+            name: &format!("{name}.mp4"),
+            source: "render",
+            simulated,
+            job: Some(job.id),
+            retention: &retention,
+            metadata: json!({"probe": probe}),
+            tags: vec!["export".into()],
+        },
+    )
+    .await?;
     let mut srt_id = None;
     if let Some(p) = compiled.srt_path {
         let text = tokio::fs::read_to_string(&p).await?;
-        let s = assets::ingest_text(ctx, &text, "srt", "application/x-subrip", "subtitle", &NewAsset { owner: job.owner_id, project: job.project_id, name: &format!("{name}.srt"), source: "render", simulated: false, job: Some(job.id), retention: &retention, metadata: json!({}), tags: vec!["subtitles".into()] }).await?;
+        let s = assets::ingest_text(
+            ctx,
+            &text,
+            "srt",
+            "application/x-subrip",
+            "subtitle",
+            &NewAsset {
+                owner: job.owner_id,
+                project: job.project_id,
+                name: &format!("{name}.srt"),
+                source: "render",
+                simulated: false,
+                job: Some(job.id),
+                retention: &retention,
+                metadata: json!({}),
+                tags: vec!["subtitles".into()],
+            },
+        )
+        .await?;
         srt_id = Some(s.id);
     }
     // vignette
     let thumb = work.path().join("thumb.jpg");
     let mut thumb_id = None;
     if studio_render::thumbnail(&out, &thumb, (compiled.duration_ms / 3).min(2000)).await.is_ok()
-        && let Ok(t) = assets::ingest_file(ctx, &thumb, &NewAsset { owner: job.owner_id, project: job.project_id, name: &format!("{name} – vignette.jpg"), source: "render", simulated, job: Some(job.id), retention: &retention, metadata: json!({"thumbnail_of": row.id}), tags: vec!["thumbnail".into()] }).await
+        && let Ok(t) = assets::ingest_file(
+            ctx,
+            &thumb,
+            &NewAsset {
+                owner: job.owner_id,
+                project: job.project_id,
+                name: &format!("{name} – vignette.jpg"),
+                source: "render",
+                simulated,
+                job: Some(job.id),
+                retention: &retention,
+                metadata: json!({"thumbnail_of": row.id}),
+                tags: vec!["thumbnail".into()],
+            },
+        )
+        .await
     {
         thumb_id = Some(t.id);
         sqlx::query("UPDATE assets SET metadata = metadata || jsonb_build_object('thumbnail_asset_id', $2::text) WHERE id = $1").bind(row.id).bind(t.id).execute(&ctx.db).await?;
@@ -152,5 +215,7 @@ async fn execute(ctx: &Ctx, job: &JobRow) -> Result<Value> {
     .bind(serde_json::to_value(&probe)?)
     .fetch_one(&ctx.db)
     .await?;
-    Ok(json!({"render_id": render_id, "asset_ids": [row.id], "primary_asset_id": row.id, "subtitle_asset_id": srt_id, "thumbnail_asset_id": thumb_id, "probe": probe, "simulated": simulated}))
+    Ok(
+        json!({"render_id": render_id, "asset_ids": [row.id], "primary_asset_id": row.id, "subtitle_asset_id": srt_id, "thumbnail_asset_id": thumb_id, "probe": probe, "simulated": simulated}),
+    )
 }

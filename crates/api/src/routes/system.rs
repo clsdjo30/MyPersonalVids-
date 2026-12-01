@@ -53,9 +53,11 @@ async fn info(State(st): State<AppState>, _u: AuthUser) -> ApiResult<Json<Value>
     let queue: Vec<Value> = sqlx::query_scalar("SELECT jsonb_build_object('queue', queue, 'status', status, 'count', count(*)) FROM jobs WHERE status IN ('queued','running','waiting_provider','awaiting_confirmation') GROUP BY queue, status")
         .fetch_all(&st.ctx.db)
         .await?;
-    let workers: Vec<Value> = sqlx::query_scalar("SELECT jsonb_build_object('worker', lease_owner, 'jobs', count(*), 'last_heartbeat', max(heartbeat_at)) FROM jobs WHERE lease_owner IS NOT NULL GROUP BY lease_owner")
-        .fetch_all(&st.ctx.db)
-        .await?;
+    let workers: Vec<Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_object('worker', lease_owner, 'jobs', count(*), 'last_heartbeat', max(heartbeat_at)) FROM jobs WHERE lease_owner IS NOT NULL GROUP BY lease_owner",
+    )
+    .fetch_all(&st.ctx.db)
+    .await?;
     Ok(Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "env": st.cfg.env.as_str(),
@@ -136,11 +138,29 @@ async fn audit_log(State(st): State<AppState>, u: AuthUser, Query(q): Query<Audi
 async fn export_data(State(st): State<AppState>, u: AuthUser) -> ApiResult<Response> {
     u.require_admin()?;
     let mut out = serde_json::Map::new();
-    for t in ["brands", "products", "projects", "scripts", "voices", "actors", "edits", "renders", "campaigns", "ad_variants", "calendar_entries", "publications", "performance_metrics", "budgets", "benchmarks", "settings"] {
+    for t in [
+        "brands",
+        "products",
+        "projects",
+        "scripts",
+        "voices",
+        "actors",
+        "edits",
+        "renders",
+        "campaigns",
+        "ad_variants",
+        "calendar_entries",
+        "publications",
+        "performance_metrics",
+        "budgets",
+        "benchmarks",
+        "settings",
+    ] {
         let rows: Vec<Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT to_jsonb(t) FROM {t} t WHERE owner_id = $1"))).bind(u.owner).fetch_all(&st.ctx.db).await?;
         out.insert(t.into(), Value::from(rows));
     }
-    let assets: Vec<Value> = sqlx::query_scalar("SELECT to_jsonb(a) - 'storage_key' FROM assets a WHERE owner_id = $1 AND deleted_at IS NULL").bind(u.owner).fetch_all(&st.ctx.db).await?;
+    let assets: Vec<Value> =
+        sqlx::query_scalar("SELECT to_jsonb(a) - 'storage_key' FROM assets a WHERE owner_id = $1 AND deleted_at IS NULL").bind(u.owner).fetch_all(&st.ctx.db).await?;
     out.insert("assets".into(), Value::from(assets));
     let ledger: Vec<Value> = sqlx::query_scalar("SELECT to_jsonb(l) FROM cost_ledger l WHERE owner_id = $1").bind(u.owner).fetch_all(&st.ctx.db).await?;
     out.insert("cost_ledger".into(), Value::from(ledger));

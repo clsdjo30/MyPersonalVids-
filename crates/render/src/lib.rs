@@ -57,14 +57,7 @@ pub struct RenderOptions {
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        Self {
-            crf: 20,
-            preset: "medium".into(),
-            threads: None,
-            timeout: Duration::from_secs(1800),
-            font_file: default_font(),
-            font_name: "DejaVu Sans".into(),
-        }
+        Self { crf: 20, preset: "medium".into(), threads: None, timeout: Duration::from_secs(1800), font_file: default_font(), font_name: "DejaVu Sans".into() }
     }
 }
 
@@ -131,7 +124,16 @@ pub fn compile(tl: &Timeline, media: &HashMap<Uuid, ResolvedMedia>, output: &Pat
         let src_dur = (c.duration_ms as f64 * speed).ceil() as u64;
         match m.kind {
             MediaKind::Image => {
-                args.extend(["-loop".into(), "1".into(), "-framerate".into(), fps.to_string(), "-t".into(), secs(c.duration_ms + 100), "-i".into(), m.path.to_string_lossy().into_owned()]);
+                args.extend([
+                    "-loop".into(),
+                    "1".into(),
+                    "-framerate".into(),
+                    fps.to_string(),
+                    "-t".into(),
+                    secs(c.duration_ms + 100),
+                    "-i".into(),
+                    m.path.to_string_lossy().into_owned(),
+                ]);
             }
             MediaKind::Video => {
                 args.extend(["-ss".into(), secs(c.trim_start_ms), "-t".into(), secs(src_dur + 100), "-i".into(), m.path.to_string_lossy().into_owned()]);
@@ -178,10 +180,7 @@ pub fn compile(tl: &Timeline, media: &HashMap<Uuid, ResolvedMedia>, output: &Pat
                 filters.push(format!("{chain}{pre},split=2[c{i}a][c{i}b]"));
                 filters.push(format!("[c{i}a]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},gblur=sigma=30,eq=brightness=-0.08[c{i}bg]"));
                 filters.push(format!("[c{i}b]scale={w}:{h}:force_original_aspect_ratio=decrease[c{i}fg]"));
-                filters.push(format!(
-                    "[c{i}bg][c{i}fg]overlay=(W-w)/2:(H-h)/2,fps={fps},format=yuv420p,setsar=1,trim=duration={},setpts=PTS-STARTPTS[v{i}]",
-                    secs(c.duration_ms)
-                ));
+                filters.push(format!("[c{i}bg][c{i}fg]overlay=(W-w)/2:(H-h)/2,fps={fps},format=yuv420p,setsar=1,trim=duration={},setpts=PTS-STARTPTS[v{i}]", secs(c.duration_ms)));
             }
         }
         clip_labels.push(format!("v{i}"));
@@ -191,13 +190,7 @@ pub fn compile(tl: &Timeline, media: &HashMap<Uuid, ResolvedMedia>, output: &Pat
             if (speed - 1.0).abs() > 1e-3 {
                 a.push_str(&format!("atempo={:.4},", speed.clamp(0.5, 2.0)));
             }
-            a.push_str(&format!(
-                "atrim=duration={},asetpts=PTS-STARTPTS,volume={:.3},aresample=48000,adelay={}|{}[ca{i}]",
-                secs(c.duration_ms),
-                c.volume,
-                offsets[i],
-                offsets[i]
-            ));
+            a.push_str(&format!("atrim=duration={},asetpts=PTS-STARTPTS,volume={:.3},aresample=48000,adelay={}|{}[ca{i}]", secs(c.duration_ms), c.volume, offsets[i], offsets[i]));
             filters.push(a);
             voice_bus.push(format!("ca{i}"));
         }
@@ -221,7 +214,9 @@ pub fn compile(tl: &Timeline, media: &HashMap<Uuid, ResolvedMedia>, output: &Pat
         let enable = format!("between(t\\,{a:.3}\\,{b:.3})");
         let fade = 0.35_f64.min((b - a) / 3.0);
         let alpha = match o.animation {
-            Animation::Fade | Animation::Pop | Animation::Typewriter => format!("if(lt(t\\,{a:.3}+{fade:.3})\\,(t-{a:.3})/{fade:.3}\\,if(gt(t\\,{b:.3}-{fade:.3})\\,({b:.3}-t)/{fade:.3}\\,1))"),
+            Animation::Fade | Animation::Pop | Animation::Typewriter => {
+                format!("if(lt(t\\,{a:.3}+{fade:.3})\\,(t-{a:.3})/{fade:.3}\\,if(gt(t\\,{b:.3}-{fade:.3})\\,({b:.3}-t)/{fade:.3}\\,1))")
+            }
             _ => "1".into(),
         };
         let out = format!("o{k}");
@@ -291,7 +286,8 @@ pub fn compile(tl: &Timeline, media: &HashMap<Uuid, ResolvedMedia>, output: &Pat
         let idx = input_idx;
         input_idx += 1;
         let avail = total.saturating_sub(a.start_ms);
-        let dur = a.duration_ms.map(|d| d.min(avail)).unwrap_or(if a.loop_to_end { avail } else { m.duration_ms.map(|d| d.saturating_sub(a.trim_start_ms).min(avail)).unwrap_or(avail) });
+        let dur =
+            a.duration_ms.map(|d| d.min(avail)).unwrap_or(if a.loop_to_end { avail } else { m.duration_ms.map(|d| d.saturating_sub(a.trim_start_ms).min(avail)).unwrap_or(avail) });
         let mut f = format!("[{idx}:a]atrim=duration={},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume={:.3}", secs(dur), a.volume);
         if a.fade_in_ms > 0 {
             f.push_str(&format!(",afade=t=in:st=0:d={}", secs(a.fade_in_ms as u64)));
@@ -429,17 +425,52 @@ pub async fn thumbnail(input: &Path, output: &Path, at_ms: u64) -> Result<(), Re
 
 /// Extraction de la piste audio (doublage, transcription).
 pub async fn extract_audio(input: &Path, output: &Path) -> Result<(), RenderError> {
-    let args: Vec<String> = vec!["-hide_banner".into(), "-loglevel".into(), "error".into(), "-y".into(), "-i".into(), input.to_string_lossy().into_owned(), "-vn".into(), "-ac".into(), "1".into(), "-ar".into(), "16000".into(), "-c:a".into(), "libmp3lame".into(), "-b:a".into(), "64k".into(), output.to_string_lossy().into_owned()];
+    let args: Vec<String> = vec![
+        "-hide_banner".into(),
+        "-loglevel".into(),
+        "error".into(),
+        "-y".into(),
+        "-i".into(),
+        input.to_string_lossy().into_owned(),
+        "-vn".into(),
+        "-ac".into(),
+        "1".into(),
+        "-ar".into(),
+        "16000".into(),
+        "-c:a".into(),
+        "libmp3lame".into(),
+        "-b:a".into(),
+        "64k".into(),
+        output.to_string_lossy().into_owned(),
+    ];
     run_ffmpeg(&args, Duration::from_secs(300)).await
 }
 
 /// Remplace la piste audio d'une vidéo (doublage).
 pub async fn replace_audio(video: &Path, audio: &Path, output: &Path) -> Result<(), RenderError> {
     let args: Vec<String> = vec![
-        "-hide_banner".into(), "-loglevel".into(), "error".into(), "-y".into(),
-        "-i".into(), video.to_string_lossy().into_owned(), "-i".into(), audio.to_string_lossy().into_owned(),
-        "-map".into(), "0:v:0".into(), "-map".into(), "1:a:0".into(), "-c:v".into(), "copy".into(), "-c:a".into(), "aac".into(), "-b:a".into(), "192k".into(),
-        "-shortest".into(), "-movflags".into(), "+faststart".into(), output.to_string_lossy().into_owned(),
+        "-hide_banner".into(),
+        "-loglevel".into(),
+        "error".into(),
+        "-y".into(),
+        "-i".into(),
+        video.to_string_lossy().into_owned(),
+        "-i".into(),
+        audio.to_string_lossy().into_owned(),
+        "-map".into(),
+        "0:v:0".into(),
+        "-map".into(),
+        "1:a:0".into(),
+        "-c:v".into(),
+        "copy".into(),
+        "-c:a".into(),
+        "aac".into(),
+        "-b:a".into(),
+        "192k".into(),
+        "-shortest".into(),
+        "-movflags".into(),
+        "+faststart".into(),
+        output.to_string_lossy().into_owned(),
     ];
     run_ffmpeg(&args, Duration::from_secs(600)).await
 }

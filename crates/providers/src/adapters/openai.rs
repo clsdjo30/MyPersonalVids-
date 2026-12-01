@@ -92,7 +92,13 @@ impl OpenAiProvider {
                     .as_array()
                     .map(|a| {
                         a.iter()
-                            .filter_map(|s| Some(Segment { start_ms: (s["start"].as_f64()? * 1000.0) as u64, end_ms: (s["end"].as_f64()? * 1000.0) as u64, text: s["text"].as_str()?.trim().to_owned() }))
+                            .filter_map(|s| {
+                                Some(Segment {
+                                    start_ms: (s["start"].as_f64()? * 1000.0) as u64,
+                                    end_ms: (s["end"].as_f64()? * 1000.0) as u64,
+                                    text: s["text"].as_str()?.trim().to_owned(),
+                                })
+                            })
                             .collect()
                     })
                     .unwrap_or_default();
@@ -117,7 +123,12 @@ impl OpenAiProvider {
                 let bytes = base64::engine::general_purpose::STANDARD.decode(b64).map_err(|e| ProviderError::bad_response(e.to_string()))?;
                 Ok(ProviderOutput {
                     artifacts: vec![Artifact { kind: ArtifactKind::Image, mime: "image/png".into(), data: ArtifactData::Bytes(bytes.into()), name: Some("image.png".into()) }],
-                    usage: Some(studio_domain::money::Usage { images: 1, requests: 1, tokens: v.pointer("/usage/total_tokens").and_then(Value::as_u64).unwrap_or(0), ..Default::default() }),
+                    usage: Some(studio_domain::money::Usage {
+                        images: 1,
+                        requests: 1,
+                        tokens: v.pointer("/usage/total_tokens").and_then(Value::as_u64).unwrap_or(0),
+                        ..Default::default()
+                    }),
                     ..Default::default()
                 })
             }
@@ -126,7 +137,8 @@ impl OpenAiProvider {
     }
 }
 
-const CAPS: [Capability; 6] = [Capability::TextGeneration, Capability::QualityJudge, Capability::Translation, Capability::TextToSpeech, Capability::Transcription, Capability::ImageGeneration];
+const CAPS: [Capability; 6] =
+    [Capability::TextGeneration, Capability::QualityJudge, Capability::Translation, Capability::TextToSpeech, Capability::Transcription, Capability::ImageGeneration];
 
 #[async_trait]
 impl Provider for OpenAiProvider {
@@ -171,7 +183,15 @@ mod tests {
             attempt: 1,
             kind: JobKind::ScriptGenerate,
             capability: cap,
-            model: ModelSpec { id: Uuid::new_v4(), provider_id: "openai".into(), slug: model.into(), version: "".into(), remote_id: model.into(), pricing: Pricing { unit: PriceUnit::MegaToken, price_micros: 1_000_000, ..Pricing::free() }, params: Value::Null },
+            model: ModelSpec {
+                id: Uuid::new_v4(),
+                provider_id: "openai".into(),
+                slug: model.into(),
+                version: "".into(),
+                remote_id: model.into(),
+                pricing: Pricing { unit: PriceUnit::MegaToken, price_micros: 1_000_000, ..Pricing::free() },
+                params: Value::Null,
+            },
             input,
             upload_targets: vec![],
             idempotency_key: "k".into(),
@@ -184,7 +204,10 @@ mod tests {
         Mock::given(method("POST"))
             .and(path("/chat/completions"))
             .and(body_partial_json(json!({"response_format": {"type": "json_object"}})))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"choices": [{"message": {"content": "{\"hook\":\"Stop !\"}"}}], "usage": {"prompt_tokens": 300, "completion_tokens": 200}})))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"choices": [{"message": {"content": "{\"hook\":\"Stop !\"}"}}], "usage": {"prompt_tokens": 300, "completion_tokens": 200}})),
+            )
             .mount(&s)
             .await;
         let p = OpenAiProvider::new(Some(s.uri()), Some("sk-test".into()));
@@ -197,16 +220,30 @@ mod tests {
     #[tokio::test]
     async fn image_b64() {
         let s = MockServer::start().await;
-        Mock::given(method("POST")).and(path("/images/generations")).respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": [{"b64_json": "iVBORw0KGgo="}]}))).mount(&s).await;
+        Mock::given(method("POST"))
+            .and(path("/images/generations"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": [{"b64_json": "iVBORw0KGgo="}]})))
+            .mount(&s)
+            .await;
         let p = OpenAiProvider::new(Some(s.uri()), Some("sk".into()));
-        let Submitted::Completed(o) = p.submit(&req(Capability::ImageGeneration, GenInput { prompt: Some("p".into()), width: Some(1080), height: Some(1920), ..Default::default() }, "gpt-image-2")).await.unwrap() else { panic!() };
+        let Submitted::Completed(o) = p
+            .submit(&req(Capability::ImageGeneration, GenInput { prompt: Some("p".into()), width: Some(1080), height: Some(1920), ..Default::default() }, "gpt-image-2"))
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
         assert!(matches!(&o.artifacts[0].data, ArtifactData::Bytes(b) if b.starts_with(&[0x89, b'P', b'N', b'G'])));
     }
 
     #[tokio::test]
     async fn auth_error_is_normalized() {
         let s = MockServer::start().await;
-        Mock::given(method("POST")).and(path("/chat/completions")).respond_with(ResponseTemplate::new(401).set_body_string("Incorrect API key provided: sk-abcdefghijklmnopqrstuvwxyz0123456789")).mount(&s).await;
+        Mock::given(method("POST"))
+            .and(path("/chat/completions"))
+            .respond_with(ResponseTemplate::new(401).set_body_string("Incorrect API key provided: sk-abcdefghijklmnopqrstuvwxyz0123456789"))
+            .mount(&s)
+            .await;
         let p = OpenAiProvider::new(Some(s.uri()), Some("sk".into()));
         let e = p.submit(&req(Capability::TextGeneration, GenInput { prompt: Some("x".into()), ..Default::default() }, "m")).await.unwrap_err();
         assert_eq!(e.kind, crate::ErrorKind::Auth);

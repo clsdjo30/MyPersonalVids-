@@ -66,14 +66,15 @@ impl From<ServiceError> for ApiError {
             ServiceError::Forbidden => ApiError::forbidden("accès refusé"),
             ServiceError::Invalid(m) => ApiError::invalid(m),
             ServiceError::Conflict(m) => ApiError::conflict(m),
-            ServiceError::BudgetExceeded { scope, limit, committed, requested } => {
-                ApiError::new(StatusCode::CONFLICT, "budget_exceeded", format!("budget dépassé ({scope})")).with_details(json!({"scope": scope, "limit": limit, "committed": committed, "requested": requested}))
-            }
+            ServiceError::BudgetExceeded { scope, limit, committed, requested } => ApiError::new(StatusCode::CONFLICT, "budget_exceeded", format!("budget dépassé ({scope})"))
+                .with_details(json!({"scope": scope, "limit": limit, "committed": committed, "requested": requested})),
             ServiceError::Selection(e) => ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "no_model", e.to_string()),
             ServiceError::Provider(e) => ApiError::new(StatusCode::BAD_GATEWAY, "provider", e.to_string()),
             ServiceError::Db(sqlx::Error::RowNotFound) => ApiError::not_found("ressource"),
             ServiceError::Db(sqlx::Error::Database(d)) if d.code().as_deref() == Some("23505") => ApiError::conflict("doublon : cette ressource existe déjà"),
-            ServiceError::Db(sqlx::Error::Database(d)) if matches!(d.code().as_deref(), Some("23503" | "23514" | "22P02" | "23502")) => ApiError::invalid(format!("données invalides ({})", d.message())),
+            ServiceError::Db(sqlx::Error::Database(d)) if matches!(d.code().as_deref(), Some("23503" | "23514" | "22P02" | "23502")) => {
+                ApiError::invalid(format!("données invalides ({})", d.message()))
+            }
             other => ApiError::internal(other),
         }
     }

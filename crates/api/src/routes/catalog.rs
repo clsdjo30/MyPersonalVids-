@@ -89,7 +89,16 @@ async fn patch_provider(State(st): State<AppState>, u: AuthUser, Path(id): Path<
     .bind(p.mark_validated.unwrap_or(false))
     .execute(&st.ctx.db)
     .await?;
-    audit(&st.ctx.db, Some(u.user_id), "provider.update", Some(("provider", id.clone())), "success", u.ip.as_deref(), json!({"enabled": p.enabled, "cap": p.monthly_cap_micros, "validated": p.mark_validated})).await;
+    audit(
+        &st.ctx.db,
+        Some(u.user_id),
+        "provider.update",
+        Some(("provider", id.clone())),
+        "success",
+        u.ip.as_deref(),
+        json!({"enabled": p.enabled, "cap": p.monthly_cap_micros, "validated": p.mark_validated}),
+    )
+    .await;
     list_providers(State(st), u).await
 }
 
@@ -191,7 +200,16 @@ async fn patch_model(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uui
     .bind(&p.notes)
     .execute(&st.ctx.db)
     .await?;
-    audit(&st.ctx.db, Some(u.user_id), "model.update", Some(("model", id.to_string())), "success", u.ip.as_deref(), json!({"slug": before.slug, "pricing_before": before.pricing, "pricing_after": p.pricing, "enabled": p.enabled, "trusted": p.trusted})).await;
+    audit(
+        &st.ctx.db,
+        Some(u.user_id),
+        "model.update",
+        Some(("model", id.to_string())),
+        "success",
+        u.ip.as_deref(),
+        json!({"slug": before.slug, "pricing_before": before.pricing, "pricing_after": p.pricing, "enabled": p.enabled, "trusted": p.trusted}),
+    )
+    .await;
     Ok(Json(json!({"model": catalog::model(&st.ctx.db, id).await?})))
 }
 
@@ -259,7 +277,16 @@ async fn runpod_create(State(st): State<AppState>, u: AuthUser, Json(r): Json<En
         return Err(ApiError::invalid("action distante : renvoyez la requête avec \"confirm\": true"));
     }
     let res = runpod_admin().create_endpoint(&r.cfg).await.map_err(studio_jobs::ServiceError::from)?;
-    audit(&st.ctx.db, Some(u.user_id), "runpod.endpoint_create", None, "success", u.ip.as_deref(), json!({"name": r.cfg.name, "workers_max": r.cfg.workers_max, "workers_min": r.cfg.workers_min})).await;
+    audit(
+        &st.ctx.db,
+        Some(u.user_id),
+        "runpod.endpoint_create",
+        None,
+        "success",
+        u.ip.as_deref(),
+        json!({"name": r.cfg.name, "workers_max": r.cfg.workers_max, "workers_min": r.cfg.workers_min}),
+    )
+    .await;
     Ok(Json(res))
 }
 
@@ -270,7 +297,16 @@ async fn runpod_update(State(st): State<AppState>, u: AuthUser, Path(id): Path<S
         return Err(ApiError::invalid("action distante : renvoyez la requête avec \"confirm\": true"));
     }
     let res = runpod_admin().update_endpoint(&id, &r.cfg).await.map_err(studio_jobs::ServiceError::from)?;
-    audit(&st.ctx.db, Some(u.user_id), "runpod.endpoint_update", Some(("runpod_endpoint", id)), "success", u.ip.as_deref(), json!({"workers_max": r.cfg.workers_max, "workers_min": r.cfg.workers_min})).await;
+    audit(
+        &st.ctx.db,
+        Some(u.user_id),
+        "runpod.endpoint_update",
+        Some(("runpod_endpoint", id)),
+        "success",
+        u.ip.as_deref(),
+        json!({"workers_max": r.cfg.workers_max, "workers_min": r.cfg.workers_min}),
+    )
+    .await;
     Ok(Json(res))
 }
 

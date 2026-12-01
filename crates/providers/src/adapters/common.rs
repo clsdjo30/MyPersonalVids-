@@ -134,7 +134,8 @@ mod tests {
 
     #[test]
     fn collects_urls() {
-        let v = json!({"video": {"url": "https://x/a.mp4", "content_type": "video/mp4"}, "images": [{"url": "https://x/b.png"}], "logs": [{"url": "https://x/log.txt"}], "seed": 3});
+        let v =
+            json!({"video": {"url": "https://x/a.mp4", "content_type": "video/mp4"}, "images": [{"url": "https://x/b.png"}], "logs": [{"url": "https://x/log.txt"}], "seed": 3});
         let a = url_artifacts(&v);
         assert_eq!(a.len(), 2);
         assert_eq!(a[0].kind, ArtifactKind::Image);

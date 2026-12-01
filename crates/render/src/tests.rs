@@ -21,7 +21,24 @@ fn fixtures() -> Fixtures {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().to_path_buf();
     let p = |n: &str| root.join(n).to_string_lossy().into_owned();
-    ff(&["-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=4", "-f", "lavfi", "-i", "sine=f=440:d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", &p("clip.mp4")]);
+    ff(&[
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=s=640x360:r=25:d=4",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=f=440:d=4",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-shortest",
+        &p("clip.mp4"),
+    ]);
     ff(&["-f", "lavfi", "-i", "testsrc=s=800x800:d=1", "-frames:v", "1", &p("photo.png")]);
     ff(&["-f", "lavfi", "-i", "color=c=red:s=200x100:d=1", "-frames:v", "1", &p("logo.png")]);
     ff(&["-f", "lavfi", "-i", "sine=f=300:d=5", &p("voice.wav")]);
@@ -65,15 +82,62 @@ async fn full_timeline_renders_and_probes() {
         background: "black".into(),
         clips: vec![c1, c2, c3],
         audio: vec![
-            AudioTrack { asset_id: f.voice, role: AudioRole::Voice, start_ms: 200, trim_start_ms: 0, duration_ms: None, volume: 1.0, fade_in_ms: 0, fade_out_ms: 0, duck_under_voice: false, loop_to_end: false },
-            AudioTrack { asset_id: f.music, role: AudioRole::Music, start_ms: 0, trim_start_ms: 0, duration_ms: None, volume: 0.6, fade_in_ms: 300, fade_out_ms: 500, duck_under_voice: true, loop_to_end: true },
+            AudioTrack {
+                asset_id: f.voice,
+                role: AudioRole::Voice,
+                start_ms: 200,
+                trim_start_ms: 0,
+                duration_ms: None,
+                volume: 1.0,
+                fade_in_ms: 0,
+                fade_out_ms: 0,
+                duck_under_voice: false,
+                loop_to_end: false,
+            },
+            AudioTrack {
+                asset_id: f.music,
+                role: AudioRole::Music,
+                start_ms: 0,
+                trim_start_ms: 0,
+                duration_ms: None,
+                volume: 0.6,
+                fade_in_ms: 300,
+                fade_out_ms: 500,
+                duck_under_voice: true,
+                loop_to_end: true,
+            },
         ],
         overlays: vec![
-            Overlay { content: OverlayContent::Text { text: "Accroche : 50 % !\nL'offre'".into(), font_size: 32, color: "white".into(), box_color: Some("#000000".into()), bold: true }, start_ms: 0, end_ms: 2000, anchor: Anchor::Top, margin: 0.08, animation: Animation::SlideUp },
-            Overlay { content: OverlayContent::Image { asset_id: f.logo, width_ratio: 0.2, opacity: 0.9 }, start_ms: 0, end_ms: 6000, anchor: Anchor::TopRight, margin: 0.04, animation: Animation::None },
-            Overlay { content: OverlayContent::Text { text: "Clique sur le lien".into(), font_size: 28, color: "yellow".into(), box_color: None, bold: true }, start_ms: 4500, end_ms: 6000, anchor: Anchor::Bottom, margin: 0.1, animation: Animation::Fade },
+            Overlay {
+                content: OverlayContent::Text { text: "Accroche : 50 % !\nL'offre'".into(), font_size: 32, color: "white".into(), box_color: Some("#000000".into()), bold: true },
+                start_ms: 0,
+                end_ms: 2000,
+                anchor: Anchor::Top,
+                margin: 0.08,
+                animation: Animation::SlideUp,
+            },
+            Overlay {
+                content: OverlayContent::Image { asset_id: f.logo, width_ratio: 0.2, opacity: 0.9 },
+                start_ms: 0,
+                end_ms: 6000,
+                anchor: Anchor::TopRight,
+                margin: 0.04,
+                animation: Animation::None,
+            },
+            Overlay {
+                content: OverlayContent::Text { text: "Clique sur le lien".into(), font_size: 28, color: "yellow".into(), box_color: None, bold: true },
+                start_ms: 4500,
+                end_ms: 6000,
+                anchor: Anchor::Bottom,
+                margin: 0.1,
+                animation: Animation::Fade,
+            },
         ],
-        subtitles: Some(Subtitles { cues: auto_cues("Bonjour, voici un test de sous-titres incrustés avec accents : été, à, ça.", 0, 6000, 30), burn: true, style: SubtitleStyle { font_size: 26, ..Default::default() } }),
+        subtitles: Some(Subtitles {
+            cues: auto_cues("Bonjour, voici un test de sous-titres incrustés avec accents : été, à, ça.", 0, 6000, 30),
+            burn: true,
+            style: SubtitleStyle { font_size: 26, ..Default::default() },
+        }),
         loudnorm: true,
     };
     assert_eq!(tl.duration_ms(), 6000);
@@ -81,7 +145,8 @@ async fn full_timeline_renders_and_probes() {
     let work = f.root.join("work");
     std::fs::create_dir_all(&work).unwrap();
     let opts = RenderOptions { preset: "ultrafast".into(), crf: 30, ..Default::default() };
-    let compiled = render(&tl, &f.media, &out, &work, &opts).await.unwrap_or_else(|e| panic!("{e}\n{}", std::fs::read_to_string(work.join("filter_graph.txt")).unwrap_or_default()));
+    let compiled =
+        render(&tl, &f.media, &out, &work, &opts).await.unwrap_or_else(|e| panic!("{e}\n{}", std::fs::read_to_string(work.join("filter_graph.txt")).unwrap_or_default()));
     assert!(compiled.srt_path.as_ref().unwrap().exists());
     let r = probe(&out).await.unwrap();
     let issues = probe::check_export(&r, 360, 640, 6000, 120);
@@ -98,7 +163,17 @@ async fn full_timeline_renders_and_probes() {
 async fn multiformat_export_square_and_landscape() {
     let f = fixtures();
     for (w, h) in [(480u32, 480u32), (640, 360)] {
-        let tl = Timeline { width: w, height: h, fps: 25, background: "black".into(), clips: vec![clip(f.video, 1500), clip(f.image, 1000)], audio: vec![], overlays: vec![], subtitles: None, loudnorm: false };
+        let tl = Timeline {
+            width: w,
+            height: h,
+            fps: 25,
+            background: "black".into(),
+            clips: vec![clip(f.video, 1500), clip(f.image, 1000)],
+            audio: vec![],
+            overlays: vec![],
+            subtitles: None,
+            loudnorm: false,
+        };
         let out = f.root.join(format!("o{w}.mp4"));
         let work = f.root.join(format!("w{w}"));
         std::fs::create_dir_all(&work).unwrap();
@@ -113,7 +188,17 @@ async fn multiformat_export_square_and_landscape() {
 fn compile_rejects_missing_asset_and_audio_as_clip() {
     let f = fixtures();
     let dir = tempfile::tempdir().unwrap();
-    let tl = Timeline { width: 360, height: 640, fps: 30, background: "black".into(), clips: vec![clip(Uuid::new_v4(), 1000)], audio: vec![], overlays: vec![], subtitles: None, loudnorm: false };
+    let tl = Timeline {
+        width: 360,
+        height: 640,
+        fps: 30,
+        background: "black".into(),
+        clips: vec![clip(Uuid::new_v4(), 1000)],
+        audio: vec![],
+        overlays: vec![],
+        subtitles: None,
+        loudnorm: false,
+    };
     assert!(matches!(compile(&tl, &f.media, &dir.path().join("o.mp4"), dir.path(), &RenderOptions::default()), Err(RenderError::MissingAsset(_))));
     let tl = Timeline { clips: vec![clip(f.voice, 1000)], ..tl };
     assert!(matches!(compile(&tl, &f.media, &dir.path().join("o.mp4"), dir.path(), &RenderOptions::default()), Err(RenderError::Invalid(_))));

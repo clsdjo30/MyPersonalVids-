@@ -72,7 +72,8 @@ pub async fn approve(ctx: &Ctx, owner: Uuid, id: Uuid, rights_checked: bool) -> 
     if p.render_id.is_none() {
         return Err(ServiceError::Invalid("aucun rendu associé".into()));
     }
-    let affiliate: Option<(bool,)> = sqlx::query_as("SELECT c.is_affiliate FROM ad_variants v JOIN campaigns c ON c.id = v.campaign_id WHERE v.id = $1").bind(p.variant_id).fetch_optional(&ctx.db).await?;
+    let affiliate: Option<(bool,)> =
+        sqlx::query_as("SELECT c.is_affiliate FROM ad_variants v JOIN campaigns c ON c.id = v.campaign_id WHERE v.id = $1").bind(p.variant_id).fetch_optional(&ctx.db).await?;
     if affiliate.is_some_and(|a| a.0) && !p.affiliate_disclosure {
         return Err(ServiceError::Invalid("divulgation d'affiliation obligatoire pour cette campagne".into()));
     }
@@ -96,11 +97,13 @@ pub async fn schedule(ctx: &Ctx, owner: Uuid, id: Uuid, at: chrono::DateTime<chr
     if at < chrono::Utc::now() - chrono::Duration::minutes(1) {
         return Err(ServiceError::Invalid("date passée".into()));
     }
-    Ok(sqlx::query_as::<_, PublicationRow>(sqlx::AssertSqlSafe(format!("UPDATE publications SET status = 'scheduled', scheduled_at = $2, updated_at = now() WHERE id = $1 RETURNING {PUB_COLS}")))
-        .bind(id)
-        .bind(at)
-        .fetch_one(&ctx.db)
-        .await?)
+    Ok(sqlx::query_as::<_, PublicationRow>(sqlx::AssertSqlSafe(format!(
+        "UPDATE publications SET status = 'scheduled', scheduled_at = $2, updated_at = now() WHERE id = $1 RETURNING {PUB_COLS}"
+    )))
+    .bind(id)
+    .bind(at)
+    .fetch_one(&ctx.db)
+    .await?)
 }
 
 /// Exécution du job de publication (planifié par la maintenance à l'heure prévue).
@@ -128,11 +131,20 @@ pub async fn run(ctx: &Ctx, job: JobRow) -> Result<()> {
             sqlx::query("UPDATE publications SET status = 'publishing' WHERE id = $1").bind(id).execute(&ctx.db).await?;
             match c.publish(&p, &path).await {
                 Ok((ext_id, url)) => {
-                    sqlx::query("UPDATE publications SET status = 'published', external_id = $2, external_url = $3, published_at = now(), updated_at = now() WHERE id = $1").bind(id).bind(&ext_id).bind(&url).execute(&ctx.db).await?;
+                    sqlx::query("UPDATE publications SET status = 'published', external_id = $2, external_url = $3, published_at = now(), updated_at = now() WHERE id = $1")
+                        .bind(id)
+                        .bind(&ext_id)
+                        .bind(&url)
+                        .execute(&ctx.db)
+                        .await?;
                     repo::finish(&ctx.db, &job, JobStatus::Succeeded, Some(json!({"publication_id": id, "external_id": ext_id})), None).await?;
                 }
                 Err(e) => {
-                    sqlx::query("UPDATE publications SET status = 'failed', error = $2, updated_at = now() WHERE id = $1").bind(id).bind(json!({"message": e.to_string()})).execute(&ctx.db).await?;
+                    sqlx::query("UPDATE publications SET status = 'failed', error = $2, updated_at = now() WHERE id = $1")
+                        .bind(id)
+                        .bind(json!({"message": e.to_string()}))
+                        .execute(&ctx.db)
+                        .await?;
                     repo::finish(&ctx.db, &job, JobStatus::Failed, None, Some(json!({"message": e.to_string()}))).await?;
                 }
             }

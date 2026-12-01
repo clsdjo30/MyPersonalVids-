@@ -104,19 +104,10 @@ impl GenRequest {
             Capability::LipSync | Capability::TalkingAvatar | Capability::Transcription => {
                 i.audio.as_ref().and_then(|a| a.duration_ms).map(|ms| ms as f64 / 1000.0).or(i.duration_s.map(f64::from)).unwrap_or(15.0)
             }
-            Capability::Upscale | Capability::BackgroundRemoval => {
-                i.video.as_ref().and_then(|v| v.duration_ms).map(|ms| ms as f64 / 1000.0).unwrap_or(0.0)
-            }
+            Capability::Upscale | Capability::BackgroundRemoval => i.video.as_ref().and_then(|v| v.duration_ms).map(|ms| ms as f64 / 1000.0).unwrap_or(0.0),
             _ => i.duration_s.map(f64::from).unwrap_or(5.0),
         };
-        Usage {
-            requests: 1,
-            output_seconds,
-            characters: text_len,
-            tokens: (text_len / 3 + u64::from(i.max_tokens.unwrap_or(1200))).max(1),
-            images: 1,
-            gpu_seconds: 0.0,
-        }
+        Usage { requests: 1, output_seconds, characters: text_len, tokens: (text_len / 3 + u64::from(i.max_tokens.unwrap_or(1200))).max(1), images: 1, gpu_seconds: 0.0 }
     }
 }
 
@@ -193,7 +184,10 @@ pub enum Submitted {
 
 #[derive(Debug)]
 pub enum RemoteStatus {
-    Pending { progress: Option<u8>, detail: Option<String> },
+    Pending {
+        progress: Option<u8>,
+        detail: Option<String>,
+    },
     /// Terminé : charge utile brute à passer à `fetch_result`.
     Completed(serde_json::Value),
     Failed(crate::ProviderError),

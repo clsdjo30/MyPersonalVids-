@@ -89,10 +89,9 @@ impl RunpodProvider {
     fn map_status(&self, v: &Value) -> RemoteStatus {
         match v["status"].as_str().unwrap_or("") {
             "IN_QUEUE" => RemoteStatus::Pending { progress: Some(0), detail: Some("en file RunPod".into()) },
-            "IN_PROGRESS" => RemoteStatus::Pending {
-                progress: v.pointer("/output/progress").and_then(Value::as_u64).map(|p| p.min(99) as u8),
-                detail: Some("en cours sur GPU".into()),
-            },
+            "IN_PROGRESS" => {
+                RemoteStatus::Pending { progress: v.pointer("/output/progress").and_then(Value::as_u64).map(|p| p.min(99) as u8), detail: Some("en cours sur GPU".into()) }
+            }
             "COMPLETED" => RemoteStatus::Completed(v.clone()),
             "CANCELLED" => RemoteStatus::Canceled,
             "TIMED_OUT" => {
@@ -101,7 +100,11 @@ impl RunpodProvider {
                 RemoteStatus::Failed(e)
             }
             "FAILED" => {
-                let msg = v["error"].as_str().map(str::to_owned).or_else(|| v.pointer("/output/error").and_then(Value::as_str).map(str::to_owned)).unwrap_or_else(|| "échec du worker".into());
+                let msg = v["error"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .or_else(|| v.pointer("/output/error").and_then(Value::as_str).map(str::to_owned))
+                    .unwrap_or_else(|| "échec du worker".into());
                 let mut e = ProviderError::new(if msg.contains("invalid") || msg.contains("validation") { ErrorKind::InvalidRequest } else { ErrorKind::Unavailable }, msg);
                 e.possibly_billed = true;
                 RemoteStatus::Failed(e)
@@ -153,11 +156,7 @@ impl Provider for RunpodProvider {
         if let Some(err) = o.get("error").and_then(Value::as_str) {
             return Err(ProviderError::new(ErrorKind::InvalidRequest, err.to_owned()));
         }
-        let mut out = ProviderOutput {
-            text: o["text"].as_str().map(str::to_owned),
-            json: o.get("json").cloned().filter(|j| !j.is_null()),
-            ..Default::default()
-        };
+        let mut out = ProviderOutput { text: o["text"].as_str().map(str::to_owned), json: o.get("json").cloned().filter(|j| !j.is_null()), ..Default::default() };
         if let Some(arts) = o["artifacts"].as_array() {
             for a in arts {
                 let mime = a["mime"].as_str().unwrap_or("application/octet-stream").to_owned();
@@ -174,7 +173,9 @@ impl Provider for RunpodProvider {
         if let Some(segs) = o["segments"].as_array() {
             out.segments = segs
                 .iter()
-                .filter_map(|s| Some(Segment { start_ms: (s["start"].as_f64()? * 1000.0) as u64, end_ms: (s["end"].as_f64()? * 1000.0) as u64, text: s["text"].as_str()?.trim().to_owned() }))
+                .filter_map(|s| {
+                    Some(Segment { start_ms: (s["start"].as_f64()? * 1000.0) as u64, end_ms: (s["end"].as_f64()? * 1000.0) as u64, text: s["text"].as_str()?.trim().to_owned() })
+                })
                 .collect();
         }
         if let Some(meta) = o["meta"].as_object() {
@@ -353,7 +354,11 @@ mod tests {
     #[tokio::test]
     async fn failure_states() {
         let s = MockServer::start().await;
-        Mock::given(method("GET")).and(path("/ep123/status/a")).respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": "FAILED", "error": "CUDA out of memory"}))).mount(&s).await;
+        Mock::given(method("GET"))
+            .and(path("/ep123/status/a"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": "FAILED", "error": "CUDA out of memory"})))
+            .mount(&s)
+            .await;
         Mock::given(method("GET")).and(path("/ep123/status/b")).respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": "TIMED_OUT"}))).mount(&s).await;
         Mock::given(method("POST")).and(path("/ep123/run")).respond_with(ResponseTemplate::new(429).insert_header("retry-after", "7")).mount(&s).await;
         let p = RunpodProvider::new(Some(s.uri()), Some("k".into()));
@@ -369,7 +374,17 @@ mod tests {
 
     #[test]
     fn endpoint_guardrails() {
-        let mut c = EndpointConfig { name: "x".into(), template_id: "t".into(), gpu_type_ids: vec!["NVIDIA A40".into()], workers_min: 0, workers_max: 1, idle_timeout: 5, execution_timeout_ms: 600_000, flashboot: true, network_volume_id: None };
+        let mut c = EndpointConfig {
+            name: "x".into(),
+            template_id: "t".into(),
+            gpu_type_ids: vec!["NVIDIA A40".into()],
+            workers_min: 0,
+            workers_max: 1,
+            idle_timeout: 5,
+            execution_timeout_ms: 600_000,
+            flashboot: true,
+            network_volume_id: None,
+        };
         assert!(c.validate(false).is_ok());
         c.workers_min = 1;
         assert!(c.validate(false).is_err(), "aucun worker permanent par défaut");

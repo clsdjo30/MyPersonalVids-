@@ -71,10 +71,12 @@ pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
 }
 
 pub fn client_ip(parts_headers: &HeaderMap, peer: Option<std::net::SocketAddr>, trust_proxy: bool) -> Option<String> {
-    if trust_proxy && let Some(xff) = parts_headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
-        && let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
-            return Some(first.to_owned());
-        }
+    if trust_proxy
+        && let Some(xff) = parts_headers.get("x-forwarded-for").and_then(|v| v.to_str().ok())
+        && let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty())
+    {
+        return Some(first.to_owned());
+    }
     peer.map(|p| p.ip().to_string())
 }
 
@@ -237,18 +239,16 @@ impl OptionalFromRequestParts<AppState> for AuthUser {
 pub async fn create_session(st: &AppState, user: Uuid, id_token: Option<&str>, ua: Option<&str>, ip: Option<&str>) -> Result<(String, String), ApiError> {
     let sid = oidc::random_token(32);
     let csrf = oidc::random_token(32);
-    sqlx::query(
-        "INSERT INTO web_sessions (id_hash, user_id, csrf_token, id_token, expires_at, user_agent, ip) VALUES ($1,$2,$3,$4, now() + make_interval(hours => $5), $6, $7)",
-    )
-    .bind(hash_session_id(&sid))
-    .bind(user)
-    .bind(&csrf)
-    .bind(id_token)
-    .bind(st.cfg.session_ttl_hours as i32)
-    .bind(ua.map(|s| s.chars().take(300).collect::<String>()))
-    .bind(ip)
-    .execute(&st.ctx.db)
-    .await?;
+    sqlx::query("INSERT INTO web_sessions (id_hash, user_id, csrf_token, id_token, expires_at, user_agent, ip) VALUES ($1,$2,$3,$4, now() + make_interval(hours => $5), $6, $7)")
+        .bind(hash_session_id(&sid))
+        .bind(user)
+        .bind(&csrf)
+        .bind(id_token)
+        .bind(st.cfg.session_ttl_hours as i32)
+        .bind(ua.map(|s| s.chars().take(300).collect::<String>()))
+        .bind(ip)
+        .execute(&st.ctx.db)
+        .await?;
     Ok((sid, csrf))
 }
 

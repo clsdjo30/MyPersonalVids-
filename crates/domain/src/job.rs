@@ -232,10 +232,7 @@ impl fmt::Display for JobKind {
 impl FromStr for JobKind {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|k| k.as_str() == s)
-            .ok_or_else(|| format!("type de job inconnu : {s}"))
+        Self::ALL.into_iter().find(|k| k.as_str() == s).ok_or_else(|| format!("type de job inconnu : {s}"))
     }
 }
 

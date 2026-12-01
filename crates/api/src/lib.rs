@@ -39,7 +39,8 @@ async fn rate_limit(State(st): State<AppState>, req: Request, next: Next) -> Res
         if bucket == "auth" {
             auth::audit(&st.ctx.db, None, "auth.rate_limited", None, "failure", Some(&ip), serde_json::json!({"path": path})).await;
         }
-        let mut r = (StatusCode::TOO_MANY_REQUESTS, axum::Json(serde_json::json!({"error": {"code": "rate_limited", "message": "trop de requêtes, réessayez dans une minute"}}))).into_response();
+        let mut r = (StatusCode::TOO_MANY_REQUESTS, axum::Json(serde_json::json!({"error": {"code": "rate_limited", "message": "trop de requêtes, réessayez dans une minute"}})))
+            .into_response();
         r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("60"));
         return r;
     }
@@ -52,7 +53,13 @@ pub fn app(st: AppState) -> Router {
         .allow_origin(AllowOrigin::exact(HeaderValue::from_str(&origin).unwrap_or(HeaderValue::from_static("http://localhost"))))
         .allow_credentials(true)
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::DELETE])
-        .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION, HeaderName::from_static("x-csrf-token"), HeaderName::from_static("idempotency-key"), HeaderName::from_static("last-event-id")])
+        .allow_headers([
+            header::CONTENT_TYPE,
+            header::AUTHORIZATION,
+            HeaderName::from_static("x-csrf-token"),
+            HeaderName::from_static("idempotency-key"),
+            HeaderName::from_static("last-event-id"),
+        ])
         .max_age(Duration::from_secs(600));
     let body_limit = (st.cfg.max_upload_bytes as usize).saturating_add(1024 * 1024);
     let x_request_id = HeaderName::from_static("x-request-id");

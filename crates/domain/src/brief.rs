@@ -129,7 +129,9 @@ impl AdTemplate {
     /// Consignes de style injectées dans la génération de script.
     pub fn style_guide(self) -> &'static str {
         match self {
-            Self::Ugc => "Vidéo face caméra, style créateur authentique, tutoiement possible, phrases courtes, accroche dans les 2 premières secondes, témoignage d'usage réaliste sans fausse promesse.",
+            Self::Ugc => {
+                "Vidéo face caméra, style créateur authentique, tutoiement possible, phrases courtes, accroche dans les 2 premières secondes, témoignage d'usage réaliste sans fausse promesse."
+            }
             Self::FacebookFeed => "Format carré lisible sans le son, bénéfice principal dès le début, sous-titres indispensables, CTA explicite.",
             Self::Tiktok => "Vertical, rythme rapide, accroche visuelle et verbale immédiate, ton natif TikTok, CTA final court.",
             Self::InstagramReels => "Vertical esthétique, rythme dynamique, texte à l'écran, CTA vers le profil ou le lien.",

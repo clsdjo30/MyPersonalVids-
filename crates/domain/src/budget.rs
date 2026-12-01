@@ -67,12 +67,7 @@ pub fn evaluate(req: &SpendRequest<'_>) -> Decision {
     for (scope, env) in req.envelopes {
         let after = env.committed().saturating_add(req.amount);
         if after > env.limit {
-            return Decision::Deny {
-                scope: (*scope).to_string(),
-                limit: env.limit,
-                committed: env.committed(),
-                requested: req.amount,
-            };
+            return Decision::Deny { scope: (*scope).to_string(), limit: env.limit, committed: env.committed(), requested: req.amount };
         }
         let threshold = env.limit as i128 * env.alert_ratio_permille as i128 / 1000;
         if after as i128 >= threshold {
@@ -149,14 +144,8 @@ mod tests {
     #[test]
     fn zero_limit_blocks_paid_but_not_free() {
         let e = [("tests", env(0, 0, 0))];
-        assert!(matches!(
-            evaluate(&SpendRequest { amount: 1, envelopes: &e, job_cap: None, confirm_threshold: None, confirmed: false }),
-            Decision::Deny { .. }
-        ));
-        assert!(matches!(
-            evaluate(&SpendRequest { amount: 0, envelopes: &e, job_cap: None, confirm_threshold: None, confirmed: false }),
-            Decision::Allow { .. }
-        ));
+        assert!(matches!(evaluate(&SpendRequest { amount: 1, envelopes: &e, job_cap: None, confirm_threshold: None, confirmed: false }), Decision::Deny { .. }));
+        assert!(matches!(evaluate(&SpendRequest { amount: 0, envelopes: &e, job_cap: None, confirm_threshold: None, confirmed: false }), Decision::Allow { .. }));
     }
 
     #[test]

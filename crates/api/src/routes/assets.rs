@@ -77,7 +77,17 @@ async fn upload(State(st): State<AppState>, u: AuthUser, mut mp: Multipart) -> A
                 check_owned(&st, u.owner, "projects", &[p]).await?;
                 project = Some(p);
             }
-            "tags" => tags = field.text().await.map_err(|e| ApiError::bad_request(e.body_text()))?.split(',').map(|t| t.trim().chars().take(40).collect()).filter(|t: &String| !t.is_empty()).take(20).collect(),
+            "tags" => {
+                tags = field
+                    .text()
+                    .await
+                    .map_err(|e| ApiError::bad_request(e.body_text()))?
+                    .split(',')
+                    .map(|t| t.trim().chars().take(40).collect())
+                    .filter(|t: &String| !t.is_empty())
+                    .take(20)
+                    .collect()
+            }
             "retention" => {
                 let r = field.text().await.map_err(|e| ApiError::bad_request(e.body_text()))?;
                 if !matches!(r.as_str(), "keep" | "draft" | "intermediate") {
@@ -99,7 +109,17 @@ async fn upload(State(st): State<AppState>, u: AuthUser, mut mp: Multipart) -> A
                 }
                 f.flush().await.map_err(ApiError::internal)?;
                 drop(f);
-                let na = NewAsset { owner: u.owner, project, name: &name, source: "upload", simulated: false, job: None, retention: &retention, metadata: json!({"original_name": name}), tags: tags.clone() };
+                let na = NewAsset {
+                    owner: u.owner,
+                    project,
+                    name: &name,
+                    source: "upload",
+                    simulated: false,
+                    job: None,
+                    retention: &retention,
+                    metadata: json!({"original_name": name}),
+                    tags: tags.clone(),
+                };
                 let row = assets::ingest_file(&st.ctx, &path, &na).await?;
                 let _ = tokio::fs::remove_file(&path).await;
                 created.push(row);
@@ -110,7 +130,8 @@ async fn upload(State(st): State<AppState>, u: AuthUser, mut mp: Multipart) -> A
     if created.is_empty() {
         return Err(ApiError::invalid("aucun fichier reçu (champ « file »)"));
     }
-    audit(&st.ctx.db, Some(u.user_id), "asset.upload", None, "success", u.ip.as_deref(), json!({"count": created.len(), "ids": created.iter().map(|a| a.id).collect::<Vec<_>>()})).await;
+    audit(&st.ctx.db, Some(u.user_id), "asset.upload", None, "success", u.ip.as_deref(), json!({"count": created.len(), "ids": created.iter().map(|a| a.id).collect::<Vec<_>>()}))
+        .await;
     Ok((StatusCode::CREATED, Json(json!({"items": created}))))
 }
 
@@ -198,9 +219,7 @@ pub fn parse_range(h: Option<&HeaderValue>, size: u64) -> Result<Option<std::ops
 }
 
 async fn stream(st: &AppState, key: &str, mime: &str, size_hint: u64, headers: &HeaderMap, download_name: Option<&str>) -> ApiResult<Response> {
-    let range = parse_range(headers.get(header::RANGE), size_hint).map_err(|_| {
-        ApiError::new(StatusCode::RANGE_NOT_SATISFIABLE, "range", "plage invalide")
-    })?;
+    let range = parse_range(headers.get(header::RANGE), size_hint).map_err(|_| ApiError::new(StatusCode::RANGE_NOT_SATISFIABLE, "range", "plage invalide"))?;
     let (total, body) = st.ctx.store.open_stream(key, range.clone()).await?;
     let mut resp = Response::new(Body::from_stream(body.map(|r| r.map_err(std::io::Error::other))));
     let h = resp.headers_mut();
@@ -272,7 +291,8 @@ async fn public_media(State(st): State<AppState>, Path(key): Path<String>, Query
     if !st.ctx.signer.verify("public-get", &key, q.exp, &q.sig) {
         return Err(ApiError::forbidden("lien invalide ou expiré"));
     }
-    let a: Option<(String, i64)> = sqlx::query_as("SELECT mime, size_bytes FROM assets WHERE storage_key = $1 AND deleted_at IS NULL").bind(&key).fetch_optional(&st.ctx.db).await?;
+    let a: Option<(String, i64)> =
+        sqlx::query_as("SELECT mime, size_bytes FROM assets WHERE storage_key = $1 AND deleted_at IS NULL").bind(&key).fetch_optional(&st.ctx.db).await?;
     let (mime, size) = match a {
         Some(x) => (x.0, x.1 as u64),
         None => ("application/octet-stream".to_owned(), st.ctx.store.head(&key).await.map(|h| h.size).map_err(|_| ApiError::not_found("média"))?),

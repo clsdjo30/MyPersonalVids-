@@ -47,7 +47,8 @@ async fn sums(conn: &mut PgConnection, owner: Uuid, project: Option<Uuid>, month
 
 /// Enveloppes applicables à une dépense.
 pub async fn envelopes(conn: &mut PgConnection, owner: Uuid, project: Option<Uuid>, is_test: bool) -> Result<(Vec<(String, Envelope)>, Option<i64>)> {
-    let rows: Vec<BudgetRow> = sqlx::query_as("SELECT scope, project_id, limit_micros, alert_ratio, confirm_threshold_micros FROM budgets WHERE owner_id = $1").bind(owner).fetch_all(&mut *conn).await?;
+    let rows: Vec<BudgetRow> =
+        sqlx::query_as("SELECT scope, project_id, limit_micros, alert_ratio, confirm_threshold_micros FROM budgets WHERE owner_id = $1").bind(owner).fetch_all(&mut *conn).await?;
     let mut envs = Vec::new();
     let mut threshold = None;
     for b in &rows {
@@ -74,7 +75,8 @@ pub async fn envelopes(conn: &mut PgConnection, owner: Uuid, project: Option<Uui
     }
     // Plafond de projet porté directement par le projet.
     if let Some(p) = project {
-        let lim: Option<(Option<i64>,)> = sqlx::query_as("SELECT budget_limit_micros FROM projects WHERE id = $1 AND owner_id = $2").bind(p).bind(owner).fetch_optional(&mut *conn).await?;
+        let lim: Option<(Option<i64>,)> =
+            sqlx::query_as("SELECT budget_limit_micros FROM projects WHERE id = $1 AND owner_id = $2").bind(p).bind(owner).fetch_optional(&mut *conn).await?;
         if let Some((Some(limit),)) = lim
             && !envs.iter().any(|e| e.0 == "projet")
         {
@@ -263,7 +265,8 @@ pub async fn dashboard(ctx: &Ctx, owner: Uuid, from: chrono::DateTime<chrono::Ut
         .bind(owner)
         .fetch_one(&mut *conn)
         .await?;
-    let limit: Option<(i64, f64)> = sqlx::query_as("SELECT limit_micros, alert_ratio FROM budgets WHERE owner_id = $1 AND scope = 'monthly'").bind(owner).fetch_optional(&mut *conn).await?;
+    let limit: Option<(i64, f64)> =
+        sqlx::query_as("SELECT limit_micros, alert_ratio FROM budgets WHERE owner_id = $1 AND scope = 'monthly'").bind(owner).fetch_optional(&mut *conn).await?;
     let committed = spent + reserved;
     let ratio = limit.map(|(l, _)| if l > 0 { committed as f64 / l as f64 } else { f64::INFINITY });
     Ok(Dashboard {

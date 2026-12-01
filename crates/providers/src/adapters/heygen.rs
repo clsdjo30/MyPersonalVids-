@@ -110,15 +110,31 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"video_id": "v1", "status": "pending"}})))
             .mount(&s)
             .await;
-        Mock::given(method("GET")).and(path("/v3/videos/v1")).respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"status": "completed", "video_url": "https://cdn.heygen/v.mp4", "duration": 20.0}}))).mount(&s).await;
+        Mock::given(method("GET"))
+            .and(path("/v3/videos/v1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"status": "completed", "video_url": "https://cdn.heygen/v.mp4", "duration": 20.0}})))
+            .mount(&s)
+            .await;
         let p = HeygenProvider::new(Some(s.uri()), Some("hk".into()));
         let r = GenRequest {
             job_id: Uuid::new_v4(),
             attempt: 1,
             kind: JobKind::TalkingAvatar,
             capability: Capability::TalkingAvatar,
-            model: ModelSpec { id: Uuid::new_v4(), provider_id: "heygen".into(), slug: "heygen-photo".into(), version: "v3".into(), remote_id: "v3".into(), pricing: Pricing { unit: PriceUnit::OutputSecond, price_micros: 16_667, ..Pricing::free() }, params: Value::Null },
-            input: GenInput { image: Some(MediaRef { url: Some("https://s3/i.png".into()), ..Default::default() }), audio: Some(MediaRef { url: Some("https://s3/a.mp3".into()), ..Default::default() }), ..Default::default() },
+            model: ModelSpec {
+                id: Uuid::new_v4(),
+                provider_id: "heygen".into(),
+                slug: "heygen-photo".into(),
+                version: "v3".into(),
+                remote_id: "v3".into(),
+                pricing: Pricing { unit: PriceUnit::OutputSecond, price_micros: 16_667, ..Pricing::free() },
+                params: Value::Null,
+            },
+            input: GenInput {
+                image: Some(MediaRef { url: Some("https://s3/i.png".into()), ..Default::default() }),
+                audio: Some(MediaRef { url: Some("https://s3/a.mp3".into()), ..Default::default() }),
+                ..Default::default()
+            },
             upload_targets: vec![],
             idempotency_key: "k".into(),
         };

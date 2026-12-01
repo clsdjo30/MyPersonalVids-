@@ -141,7 +141,11 @@ async fn list(State(st): State<AppState>, u: AuthUser, Query(q): Query<ListQ>, r
 }
 
 pub async fn fetch(st: &AppState, owner: Uuid, table: &str, id: Uuid) -> ApiResult<Option<Value>> {
-    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT to_jsonb(t) FROM {table} t WHERE t.id = $1 AND t.owner_id = $2"))).bind(id).bind(owner).fetch_optional(&st.ctx.db).await?)
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT to_jsonb(t) FROM {table} t WHERE t.id = $1 AND t.owner_id = $2")))
+        .bind(id)
+        .bind(owner)
+        .fetch_optional(&st.ctx.db)
+        .await?)
 }
 
 async fn get_one(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uuid>, res: &'static Resource) -> ApiResult<Json<Value>> {
@@ -149,7 +153,11 @@ async fn get_one(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uuid>, 
 }
 
 async fn create(State(st): State<AppState>, u: AuthUser, Json(b): Json<Value>, res: &'static Resource) -> ApiResult<(StatusCode, Json<Value>)> {
-    if res.admin_write { u.require_admin()? } else { u.require_write()? }
+    if res.admin_write {
+        u.require_admin()?
+    } else {
+        u.require_write()?
+    }
     let m = body_map(b)?;
     check_keys(res, &m)?;
     for r in res.required {
@@ -175,7 +183,11 @@ async fn create(State(st): State<AppState>, u: AuthUser, Json(b): Json<Value>, r
 }
 
 async fn update(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uuid>, Json(b): Json<Value>, res: &'static Resource) -> ApiResult<Json<Value>> {
-    if res.admin_write { u.require_admin()? } else { u.require_write()? }
+    if res.admin_write {
+        u.require_admin()?
+    } else {
+        u.require_write()?
+    }
     let m = body_map(b)?;
     if m.is_empty() {
         return Err(ApiError::invalid("aucun champ à modifier"));
@@ -209,7 +221,11 @@ async fn update(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uuid>, J
 }
 
 async fn remove(State(st): State<AppState>, u: AuthUser, Path(id): Path<Uuid>, res: &'static Resource) -> ApiResult<StatusCode> {
-    if res.admin_write { u.require_admin()? } else { u.require_write()? }
+    if res.admin_write {
+        u.require_admin()?
+    } else {
+        u.require_write()?
+    }
     let r = sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {} WHERE id = $1 AND owner_id = $2", res.table))).bind(id).bind(u.owner).execute(&st.ctx.db).await?;
     if r.rows_affected() == 0 {
         return Err(ApiError::not_found(res.label));
@@ -336,7 +352,20 @@ pub static ACTORS: Resource = Resource {
     path: "/actors",
     table: "actors",
     label: "acteur",
-    writable: &["name", "description", "persona", "traits", "identity_prompt", "negative_prompt", "seed", "default_voice_id", "kind", "consent_status", "consent_asset_id", "rights_notes"],
+    writable: &[
+        "name",
+        "description",
+        "persona",
+        "traits",
+        "identity_prompt",
+        "negative_prompt",
+        "seed",
+        "default_voice_id",
+        "kind",
+        "consent_status",
+        "consent_asset_id",
+        "rights_notes",
+    ],
     required: &["name"],
     owned_fks: &[("default_voice_id", "voices"), ("consent_asset_id", "assets")],
     array_fks: &[],
@@ -438,7 +467,21 @@ pub static METRICS: Resource = Resource {
     path: "/metrics",
     table: "performance_metrics",
     label: "mesure",
-    writable: &["publication_id", "variant_id", "measure_type", "source", "captured_at", "impressions", "views", "clicks", "conversions", "spend_micros", "currency", "watch_time_ms", "raw"],
+    writable: &[
+        "publication_id",
+        "variant_id",
+        "measure_type",
+        "source",
+        "captured_at",
+        "impressions",
+        "views",
+        "clicks",
+        "conversions",
+        "spend_micros",
+        "currency",
+        "watch_time_ms",
+        "raw",
+    ],
     required: &["measure_type"],
     owned_fks: &[("publication_id", "publications"), ("variant_id", "ad_variants")],
     array_fks: &[],

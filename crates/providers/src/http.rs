@@ -23,11 +23,7 @@ pub fn client(timeout: Duration) -> reqwest::Client {
 }
 
 fn retry_after(resp: &reqwest::Response) -> Option<Duration> {
-    resp.headers()
-        .get(reqwest::header::RETRY_AFTER)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .map(Duration::from_secs)
+    resp.headers().get(reqwest::header::RETRY_AFTER).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<u64>().ok()).map(Duration::from_secs)
 }
 
 /// Envoie la requête et convertit tout statut non 2xx en erreur normalisée.
@@ -54,7 +50,11 @@ pub fn redact(s: &str) -> String {
     for token in s.split_inclusive(|c: char| c.is_whitespace() || c == '"' || c == '\'') {
         let core = token.trim_end_matches(|c: char| c.is_whitespace() || c == '"' || c == '\'');
         let looks_secret = core.len() >= 24
-            && (core.starts_with("sk-") || core.starts_with("rpa_") || core.starts_with("r8_") || core.starts_with("Bearer") || core.chars().filter(|c| c.is_ascii_alphanumeric()).count() >= 32 && !core.contains('/'));
+            && (core.starts_with("sk-")
+                || core.starts_with("rpa_")
+                || core.starts_with("r8_")
+                || core.starts_with("Bearer")
+                || core.chars().filter(|c| c.is_ascii_alphanumeric()).count() >= 32 && !core.contains('/'));
         if looks_secret {
             out.push_str("[masqué]");
             out.push_str(&token[core.len()..]);
@@ -110,9 +110,8 @@ impl UrlPolicy {
             return Ok(url);
         }
         let port = url.port_or_known_default().unwrap_or(443);
-        let addrs = tokio::net::lookup_host((host.as_str(), port))
-            .await
-            .map_err(|e| ProviderError::new(ErrorKind::Unavailable, format!("résolution DNS impossible pour {host} : {e}")))?;
+        let addrs =
+            tokio::net::lookup_host((host.as_str(), port)).await.map_err(|e| ProviderError::new(ErrorKind::Unavailable, format!("résolution DNS impossible pour {host} : {e}")))?;
         let mut any = false;
         for a in addrs {
             any = true;
