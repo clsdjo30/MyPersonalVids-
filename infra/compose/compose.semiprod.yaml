@@ -1,0 +1,38 @@
+# Surcouche semi-production (Mac mini toujours allumé ou petit serveur) : configuration stricte
+# (refus du démarrage si OIDC, SIGNING_SECRET ou cookies sécurisés manquent), aucun fournisseur
+# simulé, connexion de développement interdite, journaux limités en taille.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+services:
+  postgres:
+    logging: *logging
+    shm_size: 256mb
+  redis:
+    logging: *logging
+  keycloak:
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 1g }
+  migrate:
+    environment: &strict
+      STUDIO_ENV: semi-prod
+      ALLOW_SIMULATED: "false"
+      AUTH_DEV_LOGIN: "false"
+      COOKIE_SECURE: "true"
+  api:
+    environment: *strict
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 1g }
+  worker:
+    environment: *strict
+    logging: *logging
+    deploy:
+      resources:
+        limits: { memory: 4g }
+  caddy:
+    logging: *logging

@@ -1,0 +1,76 @@
+# Point d'entrée HTTPS unique du studio (ADR-014).
+#   https://{$STUDIO_DOMAIN}/        → API + interface (service api:8080)
+#   https://{$STUDIO_DOMAIN}/auth/*  → Keycloak (KC_HTTP_RELATIVE_PATH=/auth)
+#
+# CADDY_TLS=internal : certificat signé par l'autorité locale de Caddy (Mac mini, réseau local).
+# CADDY_TLS=auto     : certificat Let's Encrypt automatique (nom de domaine public uniquement).
+{
+	admin off
+	email {$CADDY_ACME_EMAIL:admin@studio.localhost}
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+(tls_internal) {
+	tls internal
+}
+
+(tls_auto) {
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), geolocation=(), payment=(), usb=()"
+		-Server
+		-X-Powered-By
+	}
+}
+
+{$STUDIO_DOMAIN:studio.localhost} {
+	import tls_{$CADDY_TLS:internal}
+	import security_headers
+	encode zstd gzip
+	log {
+		output stdout
+		format json
+	}
+
+	# Console d'administration Keycloak : réseau local uniquement.
+	@kc_admin {
+		path /auth/admin /auth/admin/*
+		not remote_ip private_ranges
+	}
+	respond @kc_admin "Accès refusé" 403
+
+	# Points de métriques et de santé internes de Keycloak : jamais exposés.
+	@kc_internal path /auth/metrics* /auth/health*
+	respond @kc_internal 404
+
+	handle /auth/* {
+		reverse_proxy keycloak:8080 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+		}
+	}
+
+	handle {
+		# Pas de mise en mémoire tampon : téléversements volumineux et flux SSE.
+		request_body {
+			max_size {$CADDY_MAX_BODY:2GB}
+		}
+		reverse_proxy api:8080 {
+			flush_interval -1
+			transport http {
+				read_timeout 15m
+				write_timeout 15m
+			}
+		}
+		header {
+			Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		}
+	}
+}

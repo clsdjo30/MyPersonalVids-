@@ -14,3 +14,5 @@ playwright-report/
 test-results/
 apps/web/coverage/
 infra/compose/secrets/
+*.egg-info/
+.pytest_cache/

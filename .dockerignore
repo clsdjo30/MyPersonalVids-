@@ -1,0 +1,12 @@
+target
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+data
+infra/compose/secrets
+apps/web/test-results
+apps/web/playwright-report
+workers/**/__pycache__
+docs/specs
