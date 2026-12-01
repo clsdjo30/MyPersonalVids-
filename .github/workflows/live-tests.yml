@@ -1,0 +1,41 @@
+# Tests PAYANTS contre les vrais fournisseurs : déclenchement manuel uniquement, confirmation
+# écrite obligatoire, plafond par test. Les clés sont lues depuis l'environnement GitHub
+# protégé « live-tests » (à créer avec relecteur obligatoire), jamais depuis le dépôt.
+name: Tests payants (manuel)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Taper exactement : j'accepte les frais"
+        required: true
+      test:
+        description: "Test à exécuter"
+        type: choice
+        options: [live_openai_text, live_elevenlabs_tts, live_runpod_endpoint_health]
+      max_micros:
+        description: "Plafond par test (micro-unités, 50000 = 0,05)"
+        default: "50000"
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    if: inputs.confirm == 'j''accepte les frais'
+    runs-on: ubuntu-24.04
+    environment: live-tests
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "1.97" }
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p studio-providers --test live --locked -- --ignored --exact ${{ inputs.test }} --nocapture
+        env:
+          STUDIO_LIVE_TESTS: i-accept-costs
+          STUDIO_LIVE_MAX_MICROS: ${{ inputs.max_micros }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_LIVE_VOICE_ID: ${{ vars.ELEVENLABS_LIVE_VOICE_ID }}
+          RUNPOD_API_KEY: ${{ secrets.RUNPOD_API_KEY }}
+          RUNPOD_LIVE_ENDPOINT: ${{ vars.RUNPOD_LIVE_ENDPOINT }}

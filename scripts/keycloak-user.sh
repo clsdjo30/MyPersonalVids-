@@ -15,6 +15,7 @@ read -rsp "Mot de passe temporaire pour $email (12 caractères min.) : " pass; e
 [[ ${#pass} -ge 12 ]] || { echo "mot de passe trop court" >&2; exit 2; }
 # Les identifiants d'administration sont lus dans l'environnement du conteneur (pas d'argument visible).
 # Le mot de passe transite par l'entrée standard, pas par la ligne de commande de l'hôte.
+# shellcheck disable=SC2016  # script exécuté dans le conteneur, variables développées là-bas
 printf '%s\n' "$pass" | "${compose[@]}" exec -T -e NEW_EMAIL="$email" -e NEW_ROLE="$role" keycloak bash -c '
   set -euo pipefail
   IFS= read -r NEW_PASS
