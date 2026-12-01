@@ -11,6 +11,7 @@ CREATE TABLE users (
     display_name    text,
     roles           text[] NOT NULL DEFAULT '{}',
     is_service      boolean NOT NULL DEFAULT false,
+    acts_for        uuid REFERENCES users(id) ON DELETE CASCADE, -- compte de service : propriétaire des données (ADR-010)
     created_at      timestamptz NOT NULL DEFAULT now(),
     last_seen_at    timestamptz
 );
@@ -166,7 +167,9 @@ CREATE TABLE voices (
     consent_asset_id uuid REFERENCES assets(id) ON DELETE SET NULL,
     sample_asset_id uuid REFERENCES assets(id) ON DELETE SET NULL,
     created_at      timestamptz NOT NULL DEFAULT now(),
-    updated_at      timestamptz NOT NULL DEFAULT now()
+    updated_at      timestamptz NOT NULL DEFAULT now(),
+    -- SE-11 : pas de voix clonée ni de consentement « accordé » sans justificatif
+    CONSTRAINT voices_consent_ck CHECK ((NOT is_cloned AND consent_status <> 'granted') OR consent_asset_id IS NOT NULL)
 );
 
 CREATE TABLE actors (
@@ -186,7 +189,9 @@ CREATE TABLE actors (
     rights_notes    text NOT NULL DEFAULT '',
     version         integer NOT NULL DEFAULT 1,
     created_at      timestamptz NOT NULL DEFAULT now(),
-    updated_at      timestamptz NOT NULL DEFAULT now()
+    updated_at      timestamptz NOT NULL DEFAULT now(),
+    -- SE-11 : personne réelle ou consentement « accordé » ⇒ justificatif obligatoire
+    CONSTRAINT actors_consent_ck CHECK ((kind <> 'real_person' AND consent_status <> 'granted') OR consent_asset_id IS NOT NULL)
 );
 
 CREATE TABLE actor_references (

@@ -69,8 +69,8 @@ pub fn sniff(path: &Path) -> Result<(String, &'static str, &'static str)> {
     let kind = infer::get_from_path(path).map_err(|e| ServiceError::Internal(e.to_string()))?;
     let text_like = || -> Option<(String, &'static str, &'static str)> {
         let head = std::fs::read(path).ok()?;
-        let s = std::str::from_utf8(&head[..head.len().min(4096)]).ok()?;
-        if s.contains("-->") {
+        let s = String::from_utf8_lossy(&head[..head.len().min(4096)]);
+        if s.contains("-->") && !s.trim_end_matches('\u{FFFD}').contains('\u{FFFD}') {
             Some(("application/x-subrip".into(), "subtitle", "srt"))
         } else {
             None

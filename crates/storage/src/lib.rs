@@ -162,6 +162,21 @@ impl MediaStore {
         Ok(self.inner.get_range(&path, range).await?)
     }
 
+    /// Flux de lecture (éventuellement partiel) sans charger le fichier en mémoire.
+    /// Renvoie la taille totale de l'objet et le flux d'octets de la plage demandée.
+    pub async fn open_stream(&self, key: &str, range: Option<std::ops::Range<u64>>) -> Result<(u64, futures::stream::BoxStream<'static, Result<Bytes>>)> {
+        let path = validate_key(key)?;
+        let opts = object_store::GetOptions { range: range.map(object_store::GetRange::Bounded), ..Default::default() };
+        match self.inner.get_opts(&path, opts).await {
+            Ok(r) => {
+                let size = r.meta.size;
+                Ok((size, r.into_stream().map(|c| c.map_err(StorageError::from)).boxed()))
+            }
+            Err(object_store::Error::NotFound { .. }) => Err(StorageError::NotFound(key.into())),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     pub async fn download_to(&self, key: &str, dest: &Path) -> Result<u64> {
         let path = validate_key(key)?;
         let r = match self.inner.get(&path).await {
