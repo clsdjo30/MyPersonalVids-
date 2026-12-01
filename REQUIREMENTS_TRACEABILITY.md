@@ -1,6 +1,7 @@
 # Matrice de traçabilité des exigences
 
-Sources :
+Sources (les cahiers des charges ne sont pas publiés dans ce dépôt public ; copies locales
+ignorées par Git dans `docs/specs/`) :
 - **CDC01** `docs/specs/01_CDC_Fonctionnel_et_recette.md`
 - **CDC02** `docs/specs/02_CDC_Architecture_technique.md`
 - **CDC03** `docs/specs/03_CDC_Deploiement_semi_production.md`

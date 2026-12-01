@@ -17,7 +17,7 @@
 
 ## À faire avec l'utilisateur (accès, dépense ou décision)
 
-- [ ] Autoriser la publication du dépôt sur GitHub (dépôt public : vérifier le contenu de `docs/specs/`)
+- [x] Publication du dépôt autorisée, sans les cahiers des charges (retirés de l'historique)
 - [ ] Premier lancement sur le Mac mini : construction de l'image, Keycloak, compte administrateur + TOTP
 - [ ] Valider le parcours OIDC réel et l'étape d'exécution de l'image (non vérifiables dans l'environnement de développement)
 - [ ] Recette T01–T10 (TESTING.md § 8)
