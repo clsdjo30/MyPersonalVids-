@@ -423,3 +423,61 @@ async fn ad_pipeline_produces_a_valid_export() {
     assert!(l.contains("affili") || l.contains("partenariat") || l.contains("#ad"), "divulgation absente : {spoken}");
     db.drop_db().await;
 }
+
+#[tokio::test]
+async fn concurrent_remote_jobs_and_local_encoding_stay_within_limits() {
+    // T10 (simulé) : deux jobs « distants » en attente fournisseur en parallèle pendant
+    // qu'un troisième encode localement avec FFmpeg ; pas de sérialisation ni d'emballement mémoire.
+    let db = db_or_skip!();
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = ctx(&db, dir.path()).await;
+    const LATENCY_MS: u64 = 3000;
+    c.registry = Registry::new(vec![Arc::new(MockProvider::new(dir.path().join("mock"), LATENCY_MS)), Arc::new(LocalProvider::new(dir.path().join("local")))]);
+    let owner = user(&c.db).await;
+    let started = std::time::Instant::now();
+    let mut ids = vec![];
+    for i in 0..2 {
+        ids.push(service::create(&c, tts(owner, &format!("distant {i}"))).await.unwrap().job.id);
+    }
+    let video = NewJob::new(owner, JobKind::TextToVideo, json!({"prompt": "plan produit", "duration_s": 4, "aspect": "9:16"}));
+    ids.push(service::create(&c, video).await.unwrap().job.id);
+    let sd = tokio_util::sync::CancellationToken::new();
+    let h = tokio::spawn(worker::run(c.clone(), worker::WorkerOptions { maintenance: false, ..Default::default() }, sd.clone()));
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(90);
+    loop {
+        let (n, failed): (i64, i64) = sqlx::query_as("SELECT count(*) FILTER (WHERE status = 'succeeded'), count(*) FILTER (WHERE status = 'failed') FROM jobs WHERE id = ANY($1)")
+            .bind(&ids)
+            .fetch_one(&c.db)
+            .await
+            .unwrap();
+        assert_eq!(failed, 0, "aucun job ne doit échouer sous charge");
+        if n == 3 {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "jobs non terminés");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let elapsed = started.elapsed();
+    sd.cancel();
+    tokio::time::timeout(Duration::from_secs(10), h).await.expect("arrêt propre").unwrap().unwrap();
+    // En série, les trois attentes simulées dureraient au moins 3 × 3 s.
+    assert!(elapsed < Duration::from_millis(3 * LATENCY_MS - 500), "exécution sérialisée : {elapsed:?}");
+    // Les trois tentatives se sont chevauchées dans le temps.
+    let (overlap,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM job_attempts a JOIN job_attempts b ON a.id < b.id AND a.job_id <> b.job_id
+         WHERE a.job_id = ANY($1) AND b.job_id = ANY($1) AND a.started_at < COALESCE(b.finished_at, now()) AND b.started_at < COALESCE(a.finished_at, now())",
+    )
+    .bind(&ids)
+    .fetch_one(&c.db)
+    .await
+    .unwrap();
+    assert!(overlap >= 2, "tentatives non simultanées ({overlap} chevauchements)");
+    // Pic mémoire du processus de test (API + worker + ffmpeg sont séparés ; ici worker seul).
+    if let Ok(s) = std::fs::read_to_string("/proc/self/status")
+        && let Some(kb) = s.lines().find(|l| l.starts_with("VmHWM:")).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<u64>().ok())
+    {
+        eprintln!("pic mémoire du worker : {} Mo, durée {elapsed:?}", kb / 1024);
+        assert!(kb < 1024 * 1024, "pic mémoire excessif : {kb} Ko");
+    }
+    db.drop_db().await;
+}
