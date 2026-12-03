@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+/* Thème « régie » sombre, contrastes WCAG AA vérifiés sur les couleurs de texte. */
+@theme {
+  --color-bg: #0f1115;
+  --color-panel: #171a21;
+  --color-panel-2: #1e222b;
+  --color-line: #2a2f3a;
+  --color-ink: #e8eaf0;
+  --color-muted: #a3a9b8;
+  --color-accent: #7c6dff;
+  --color-accent-ink: #ffffff;
+  --color-ok: #34c38f;
+  --color-warn: #f1b44c;
+  --color-bad: #f46a6a;
+  --color-info: #50a5f1;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html, body, #root { height: 100%; }
+body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 6px; }
+::selection { background: color-mix(in srgb, var(--color-accent) 45%, transparent); }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

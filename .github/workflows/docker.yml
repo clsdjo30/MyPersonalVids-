@@ -1,0 +1,60 @@
+# Construction de l'image du studio sur les deux architectures, en natif (pas d'émulation).
+# Aucune publication : l'image est construite puis vérifiée (`check-config`), jamais poussée.
+name: Image Docker
+
+on:
+  push:
+    branches: [main]
+    paths: ["crates/**", "apps/web/**", "migrations/**", "config/**", "infra/docker/**", "Cargo.*"]
+  pull_request:
+    paths: ["crates/**", "apps/web/**", "migrations/**", "config/**", "infra/docker/**", "Cargo.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, platform: linux/amd64 }
+          - { runner: ubuntu-24.04-arm, platform: linux/arm64 }
+    runs-on: ${{ matrix.runner }}
+    name: studio (${{ matrix.platform }})
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/studio.Dockerfile
+          platforms: ${{ matrix.platform }}
+          push: false
+          load: true
+          tags: studio:ci
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+      - name: Démarrage et configuration stricte
+        run: |
+          docker run --rm studio:ci --version
+          docker run --rm -e DATABASE_URL=postgres://x@y/z -e STUDIO_ENV=semi-prod studio:ci check-config && exit 1 || echo "refus attendu en semi-production sans secrets"
+          docker run --rm --entrypoint sh studio:ci -c 'ffmpeg -version | head -1 && espeak-ng --version && id -u'
+
+  workers:
+    name: worker RunPod (${{ matrix.family }}, amd64)
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      matrix:
+        family: [image, matting, voice, video, lipsync, transcribe]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: workers/runpod
+          platforms: linux/amd64
+          push: false
+          build-args: FAMILY=${{ matrix.family }}
+          tags: studio-worker-${{ matrix.family }}:ci

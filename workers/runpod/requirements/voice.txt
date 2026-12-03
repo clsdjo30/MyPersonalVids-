@@ -1,0 +1,2 @@
+-r base.txt
+f5-tts>=1.1

@@ -1,0 +1,21 @@
+/target
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+data/
+*.log
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+playwright-report/
+test-results/
+apps/web/coverage/
+infra/compose/secrets/
+*.egg-info/
+.pytest_cache/
+
+# Cahiers des charges : conservés localement, non publiés (dépôt public)
+docs/specs/

@@ -1,0 +1,139 @@
+# Intégration continue : aucun secret, aucun appel payant, aucune publication d'image.
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: "1.97"
+  # Mot de passe de la base jetable du service CI (pas un secret).
+  PG_URL: postgres://studio:studio-ci@localhost:5432/postgres
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, tests unitaires et PostgreSQL)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: studio, POSTGRES_PASSWORD: studio-ci, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U studio" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "${{ env.RUST_TOOLCHAIN }}", components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu-core
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests (les tests payants sont #[ignore] et ne s'exécutent pas)
+        run: cargo test --workspace --locked
+        env:
+          STUDIO_TEST_DATABASE_URL: ${{ env.PG_URL }}
+      - name: OpenAPI à jour
+        run: python3 scripts/gen_openapi.py && git diff --exit-code docs/openapi.yaml
+
+  web:
+    name: Interface (types, tests, construction)
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: apps/web } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    name: E2E Playwright (bureau et mobile, fournisseurs simulés)
+    runs-on: ubuntu-24.04
+    needs: [rust, web]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: studio, POSTGRES_PASSWORD: studio-ci, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U studio" --health-interval 5s --health-retries 20
+    env:
+      E2E_ADMIN_DATABASE_URL: postgres://studio:studio-ci@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "${{ env.RUST_TOOLCHAIN }}" }
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu-core postgresql-client
+      - run: cargo build --locked --bin studio
+      - working-directory: apps/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npx playwright install --with-deps chromium
+      - working-directory: apps/web
+        run: npx playwright test
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: playwright-report, path: apps/web/playwright-report, retention-days: 7 }
+
+  workers:
+    name: Workers RunPod (contrat, backend factice)
+    runs-on: ubuntu-24.04
+    defaults: { run: { working-directory: workers/runpod } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -e '.[test]'
+      - run: python -m pytest -q
+
+  infra:
+    name: Configuration (Compose, Caddy, Keycloak, scripts)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Secrets jetables et validation des trois environnements Compose
+        run: |
+          scripts/gen-secrets.sh "$RUNNER_TEMP/ci.env"
+          for o in dev semiprod; do
+            docker compose --env-file "$RUNNER_TEMP/ci.env" -f infra/compose/compose.yaml -f infra/compose/compose.$o.yaml config -q
+          done
+          docker compose -f infra/compose/compose.test.yaml config -q
+      - name: Caddyfile
+        run: |
+          for t in internal auto; do
+            docker run --rm -e CADDY_TLS=$t -e STUDIO_DOMAIN=studio.example.org \
+              -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine \
+              caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          done
+      - run: python3 -m json.tool infra/keycloak/studio-realm.json > /dev/null
+      - run: shellcheck scripts/*.sh infra/compose/postgres-init/*.sh
+
+  security:
+    name: Audit des dépendances et recherche de secrets
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-audit }
+      - run: cargo audit
+      - working-directory: apps/web
+        run: npm audit --omit=dev --audit-level=high
+      - name: Aucun secret dans l'historique
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

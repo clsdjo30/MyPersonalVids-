@@ -1,0 +1,22 @@
+# Surcouche développement (Mac mini) : Keycloak en mode dev, bases exposées sur la boucle locale
+# pour lancer `cargo run -- all` ou `npm run dev` hors conteneur si besoin.
+services:
+  postgres:
+    ports: ["127.0.0.1:5432:5432"]
+  redis:
+    ports: ["127.0.0.1:6379:6379"]
+  keycloak:
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_LOG_CONSOLE_OUTPUT: default
+  migrate:
+    environment:
+      STUDIO_ENV: dev
+  api:
+    environment:
+      STUDIO_ENV: dev
+      LOG_FORMAT: text
+  worker:
+    environment:
+      STUDIO_ENV: dev
+      LOG_FORMAT: text

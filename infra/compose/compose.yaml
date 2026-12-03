@@ -1,0 +1,193 @@
+# Pile complète du studio (ADR-001, ADR-014). Fichier de base commun aux trois environnements :
+#
+#   développement : docker compose -f infra/compose/compose.yaml -f infra/compose/compose.dev.yaml up -d
+#   test          : docker compose -f infra/compose/compose.test.yaml up --abort-on-container-exit
+#   semi-prod     : docker compose -f infra/compose/compose.yaml -f infra/compose/compose.semiprod.yaml up -d
+#
+# Les secrets viennent du fichier .env à la racine (généré par scripts/gen-secrets.sh, jamais
+# commité). Lancer les commandes depuis la racine du dépôt avec `--env-file .env`, ou via
+# `make`/scripts/stack.sh qui le font.
+name: studio
+
+x-studio-env: &studio-env
+  STUDIO_ENV: ${STUDIO_ENV:-dev}
+  DATABASE_URL: postgres://studio:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}@postgres:5432/studio
+  REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD requis}@redis:6379/0
+  SIGNING_SECRET: ${SIGNING_SECRET:?SIGNING_SECRET requis}
+  APP_ORIGIN: https://${STUDIO_DOMAIN:-studio.localhost}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+  OIDC_ISSUER_URL: https://${STUDIO_DOMAIN:-studio.localhost}/auth/realms/studio
+  OIDC_INTERNAL_URL: http://keycloak:8080/auth/realms/studio
+  OIDC_CLIENT_ID: studio-web
+  OIDC_CLIENT_SECRET: ${STUDIO_WEB_CLIENT_SECRET:?STUDIO_WEB_CLIENT_SECRET requis}
+  OIDC_REDIRECT_URL: https://${STUDIO_DOMAIN:-studio.localhost}/api/v1/auth/callback
+  OIDC_API_AUDIENCE: studio-api
+  OIDC_POST_LOGOUT_REDIRECT: https://${STUDIO_DOMAIN:-studio.localhost}/connexion
+  AUTH_DEV_LOGIN: ${AUTH_DEV_LOGIN:-false}
+  ALLOW_SIMULATED: ${ALLOW_SIMULATED:-true}
+  TRUST_PROXY: "true"
+  SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-2048}
+  REFERENCE_CURRENCY: ${REFERENCE_CURRENCY:-EUR}
+  AI_CONCURRENCY: ${AI_CONCURRENCY:-4}
+  RENDER_CONCURRENCY: ${RENDER_CONCURRENCY:-1}
+  RENDER_THREADS: ${RENDER_THREADS:-0}
+  RUST_LOG: ${RUST_LOG:-info,sqlx=warn,tower_http=info}
+  STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_ENDPOINT: ${S3_ENDPOINT:-}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+  # Fournisseurs : chaque clé absente laisse l'adaptateur désactivé (aucun appel payant).
+  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+  RUNPOD_API_KEY: ${RUNPOD_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+  FAL_KEY: ${FAL_KEY:-}
+  HEYGEN_API_KEY: ${HEYGEN_API_KEY:-}
+  REPLICATE_API_TOKEN: ${REPLICATE_API_TOKEN:-}
+
+x-studio: &studio
+  image: ${STUDIO_IMAGE:-studio:local}
+  build:
+    context: ../..
+    dockerfile: infra/docker/studio.Dockerfile
+  environment: *studio-env
+  volumes:
+    - studio-data:/data
+  extra_hosts:
+    - host.docker.internal:host-gateway
+  restart: unless-stopped
+  networks: [backend]
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: studio
+      POSTGRES_USER: studio
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD requis}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studio -d studio"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [backend]
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD requis}", "--appendonly", "no", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD requis}
+    restart: unless-stopped
+    networks: [backend]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION:-26.4}
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD requis}
+      KC_HOSTNAME: https://${STUDIO_DOMAIN:-studio.localhost}/auth
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "false"
+      KC_LOG_CONSOLE_OUTPUT: json
+      # Compte d'administration temporaire de Keycloak (royaume master) : à changer à la première connexion.
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-kcadmin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?KC_BOOTSTRAP_ADMIN_PASSWORD requis}
+      # Substitués dans studio-realm.json à l'import.
+      STUDIO_PUBLIC_URL: https://${STUDIO_DOMAIN:-studio.localhost}
+      STUDIO_WEB_CLIENT_SECRET: ${STUDIO_WEB_CLIENT_SECRET:?STUDIO_WEB_CLIENT_SECRET requis}
+      STUDIO_API_CLIENT_SECRET: ${STUDIO_API_CLIENT_SECRET:?STUDIO_API_CLIENT_SECRET requis}
+      STUDIO_INTEGRATION_CLIENT_SECRET: ${STUDIO_INTEGRATION_CLIENT_SECRET:?STUDIO_INTEGRATION_CLIENT_SECRET requis}
+    volumes:
+      - ../keycloak/studio-realm.json:/opt/keycloak/data/import/studio-realm.json:ro
+    healthcheck:
+      # L'image Keycloak n'embarque pas curl : requête HTTP brute sur le port de gestion.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /auth/health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [backend]
+
+  # Migrations + import idempotent du catalogue, puis arrêt.
+  migrate:
+    <<: *studio
+    entrypoint: ["/bin/sh", "-c", "studio migrate && studio seed"]
+    restart: "no"
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *studio
+    command: ["serve"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  worker:
+    <<: *studio
+    command: ["worker", "--queues", "${WORKER_QUEUES:-ai,render,system}"]
+    healthcheck:
+      disable: true
+    stop_grace_period: 60s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  caddy:
+    image: caddy:2.10-alpine
+    environment:
+      STUDIO_DOMAIN: ${STUDIO_DOMAIN:-studio.localhost}
+      CADDY_TLS: ${CADDY_TLS:-internal}
+      CADDY_ACME_EMAIL: ${CADDY_ACME_EMAIL:-admin@studio.localhost}
+    ports:
+      - "${HTTP_BIND:-0.0.0.0}:80:80"
+      - "${HTTP_BIND:-0.0.0.0}:443:443"
+    volumes:
+      - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [backend]
+
+volumes:
+  postgres-data:
+  studio-data:
+  caddy-data:
+  caddy-config:
+
+networks:
+  backend:

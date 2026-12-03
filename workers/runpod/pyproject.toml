@@ -1,0 +1,20 @@
+[project]
+name = "studio-worker"
+version = "0.1.0"
+description = "Handlers RunPod Serverless du studio (contrat commun, une image par famille de modèles)"
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.9,<3", "requests>=2.32,<3"]
+
+[project.optional-dependencies]
+runpod = ["runpod>=1.7,<2"]
+test = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["studio_worker", "studio_worker.families"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

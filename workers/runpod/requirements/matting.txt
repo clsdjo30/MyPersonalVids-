@@ -1,0 +1,8 @@
+-r base.txt
+transformers>=4.56
+torchvision
+timm
+kornia
+einops
+pillow
+numpy

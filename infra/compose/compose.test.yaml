@@ -1,0 +1,42 @@
+# Pile de test autonome et jetable : PostgreSQL en mémoire, fournisseurs simulés, connexion de
+# développement, aucune clé commerciale transmise. Sert aux tests E2E en conteneur et à la
+# vérification de l'image :
+#   docker compose -f infra/compose/compose.test.yaml up -d --build --wait
+#   (cd apps/web && npx playwright test)   # réutilise le serveur déjà à l’écoute sur :8090
+#   docker compose -f infra/compose/compose.test.yaml down -v
+name: studio-test
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: studio
+      POSTGRES_USER: studio
+      POSTGRES_PASSWORD: studio-test
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studio -d studio"]
+      interval: 2s
+      retries: 30
+
+  studio:
+    image: ${STUDIO_IMAGE:-studio:local}
+    build:
+      context: ../..
+      dockerfile: infra/docker/studio.Dockerfile
+    command: ["all"]
+    environment:
+      STUDIO_ENV: test
+      DATABASE_URL: postgres://studio:studio-test@postgres:5432/studio
+      APP_ORIGIN: http://127.0.0.1:8090
+      AUTH_DEV_LOGIN: "true"
+      COOKIE_SECURE: "false"
+      ALLOW_SIMULATED: "true"
+      MOCK_LATENCY_MS: "300"
+      SIGNING_SECRET: test-signing-secret-not-for-production-0123456789
+      LOG_FORMAT: text
+    tmpfs: [/data:uid=10001,gid=10001]
+    ports: ["127.0.0.1:8090:8080"]
+    depends_on:
+      postgres:
+        condition: service_healthy

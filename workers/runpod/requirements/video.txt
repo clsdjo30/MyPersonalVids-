@@ -1,0 +1,7 @@
+-r base.txt
+diffusers>=0.35
+transformers>=4.56
+accelerate>=1.10
+ftfy
+imageio[ffmpeg]
+pillow
