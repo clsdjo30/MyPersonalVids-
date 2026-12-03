@@ -27,7 +27,7 @@ fi
 
 running=$("${compose[@]}" ps --services --status running)
 for s in api worker keycloak caddy; do
-  grep -qx "$s" <<<"$running" && "${compose[@]}" stop "$s" >/dev/null || true
+  if grep -qx "$s" <<<"$running"; then "${compose[@]}" stop "$s" >/dev/null; fi
 done
 for db in studio keycloak; do
   echo "→ base $db"
@@ -36,6 +36,6 @@ done
 echo "→ médias"
 docker run --rm -i -v "${PROJECT}_studio-data:/data" postgres:17-alpine sh -c 'rm -rf /data/storage && tar -C /data -xf - && chown -R 10001:10001 /data/storage' < "$tmp/media.tar"
 for s in keycloak api worker caddy; do
-  grep -qx "$s" <<<"$running" && "${compose[@]}" start "$s" >/dev/null || true
+  if grep -qx "$s" <<<"$running"; then "${compose[@]}" start "$s" >/dev/null; fi
 done
 echo "✓ restauration terminée"
