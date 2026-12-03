@@ -349,15 +349,22 @@ async fn consent_and_publication_rules() {
 #[tokio::test]
 async fn auth_endpoints_are_rate_limited() {
     let t = setup_or_skip!();
+    // Points d'entrée de connexion : limite stricte par IP (la réponse sans Keycloak est 503).
     let mut last = StatusCode::OK;
     for _ in 0..35 {
-        let mut r = req("GET", "/api/v1/auth/me", None, None);
+        let mut r = req("GET", "/api/v1/auth/login", None, None);
         r.headers_mut().insert("x-forwarded-for", "198.51.100.7".parse().unwrap());
         last = call(&t.app, r).await.0;
     }
     assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
-    let mut r = req("GET", "/api/v1/auth/me", None, None);
+    let mut r = req("GET", "/api/v1/auth/login", None, None);
     r.headers_mut().insert("x-forwarded-for", "198.51.100.8".parse().unwrap());
-    assert_eq!(call(&t.app, r).await.0, StatusCode::OK, "une autre IP n'est pas bloquée");
+    assert_ne!(call(&t.app, r).await.0, StatusCode::TOO_MANY_REQUESTS, "une autre IP n'est pas bloquée");
+    // L'état de session, appelé à chaque chargement de l'interface, relève de la limite générale.
+    for _ in 0..35 {
+        let mut r = req("GET", "/api/v1/auth/me", None, None);
+        r.headers_mut().insert("x-forwarded-for", "198.51.100.9".parse().unwrap());
+        assert_eq!(call(&t.app, r).await.0, StatusCode::OK);
+    }
     t.drop_db().await;
 }

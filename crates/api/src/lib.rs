@@ -28,7 +28,10 @@ async fn rate_limit(State(st): State<AppState>, req: Request, next: Next) -> Res
     let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
     let ip = auth::client_ip(req.headers(), peer, st.cfg.trust_proxy).unwrap_or_else(|| "inconnu".into());
     let path = req.uri().path();
-    let (bucket, limit) = if path.starts_with("/api/v1/auth/") {
+    // Limite stricte sur les seuls points d'entrée de connexion ; `/auth/me` (appelé à chaque
+    // chargement de l'interface) et `/auth/logout` relèvent de la limite générale.
+    let login_path = matches!(path, "/api/v1/auth/login" | "/api/v1/auth/callback" | "/api/v1/auth/dev-login");
+    let (bucket, limit) = if login_path {
         ("auth", 30)
     } else if path.starts_with("/api/v1/public/") {
         ("public", st.cfg.rate_limit_per_min.saturating_mul(4))
